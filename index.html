@@ -1,0 +1,2471 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RTS Médiéval - Solo & Multijoueur</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; font-family: 'Segoe UI', Arial, sans-serif; }
+
+        #menu-screen {
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            height: 100%; background: linear-gradient(135deg, #1a1a2e 0%, #2d2d44 100%);
+        }
+        #menu-screen h1 { color: #ffd700; font-size: 48px; margin-bottom: 10px; text-shadow: 3px 3px 6px rgba(0,0,0,0.5); }
+        #menu-screen h2 { color: #888; font-size: 16px; margin-bottom: 30px; }
+        .menu-box { background: rgba(0,0,0,0.5); padding: 30px; border-radius: 15px; border: 2px solid #4a4a6a; width: 500px; max-height: 90vh; overflow-y: auto; }
+        .menu-box h3 { color: #ffd700; margin-bottom: 20px; text-align: center; font-size: 20px; }
+        .menu-input { width: 100%; padding: 12px; margin-bottom: 12px; border: 2px solid #4a4a6a; border-radius: 8px; background: #2d2d44; color: #fff; font-size: 15px; }
+        .menu-input:focus { outline: none; border-color: #ffd700; }
+        .menu-btn { width: 100%; padding: 14px; margin-bottom: 10px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
+        .menu-btn-primary { background: linear-gradient(135deg, #ffd700 0%, #ffaa00 100%); color: #1a1a2e; }
+        .menu-btn-secondary { background: linear-gradient(135deg, #4a4a6a 0%, #2d2d44 100%); color: #fff; border: 2px solid #4a4a6a; }
+        .menu-btn-danger { background: linear-gradient(135deg, #d32f2f 0%, #b71c1c 100%); color: #fff; }
+        .menu-btn:hover { transform: scale(1.02); }
+        .menu-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .menu-divider { display: flex; align-items: center; margin: 20px 0; color: #666; }
+        .menu-divider::before, .menu-divider::after { content: ''; flex: 1; height: 1px; background: #4a4a6a; }
+        .menu-divider span { padding: 0 12px; }
+        .error-message { color: #ff4444; text-align: center; margin-top: 12px; min-height: 20px; font-weight: bold; font-size: 14px; }
+        .mode-selector { display: flex; gap: 10px; margin-bottom: 15px; }
+        .mode-btn { flex: 1; padding: 15px 8px; background: #2d2d44; border: 2px solid #4a4a6a; border-radius: 8px; color: #fff; cursor: pointer; text-align: center; transition: all 0.2s; }
+        .mode-btn:hover { border-color: #ffd700; }
+        .mode-btn.active { border-color: #ffd700; background: rgba(255,215,0,0.15); }
+        .mode-btn .icon { font-size: 28px; display: block; margin-bottom: 5px; }
+        .mode-btn .label { font-size: 11px; color: #888; }
+        
+        /* Sélecteur de map AMÉLIORÉ */
+        .map-section { margin: 15px 0; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px; border: 1px solid #4a4a6a; }
+        .map-section-title { color: #ffd700; font-size: 14px; font-weight: bold; margin-bottom: 12px; text-align: center; }
+        .map-selector { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .map-option { padding: 12px 8px; background: #2d2d44; border: 2px solid #4a4a6a; border-radius: 10px; cursor: pointer; text-align: center; transition: all 0.2s; }
+        .map-option:hover { border-color: #888; background: #3d3d54; }
+        .map-option.selected { border-color: #ffd700; background: rgba(255,215,0,0.15); box-shadow: 0 0 10px rgba(255,215,0,0.3); }
+        .map-option .map-icon { font-size: 32px; display: block; margin-bottom: 6px; }
+        .map-option .map-name { color: #fff; font-size: 12px; font-weight: bold; display: block; }
+        .map-option .map-desc { color: #888; font-size: 10px; display: block; margin-top: 3px; }
+
+        #lobby-screen { display: none; flex-direction: column; justify-content: center; align-items: center; height: 100%; background: linear-gradient(135deg, #1a1a2e 0%, #2d2d44 100%); }
+        .lobby-box { background: rgba(0,0,0,0.5); padding: 30px; border-radius: 15px; border: 2px solid #4a4a6a; width: 450px; }
+        .lobby-code { text-align: center; margin-bottom: 20px; }
+        .lobby-code span { color: #888; font-size: 13px; }
+        .lobby-code h2 { color: #ffd700; font-size: 40px; letter-spacing: 8px; font-family: monospace; margin: 8px 0; }
+        .player-list { margin: 15px 0; }
+        .player-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: rgba(255,255,255,0.05); border-radius: 8px; margin-bottom: 8px; }
+        .player-name { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 14px; }
+        .player-color { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); }
+        .player-status { padding: 4px 12px; border-radius: 12px; font-size: 11px; font-weight: bold; }
+        .status-ready { background: #4CAF50; color: #fff; }
+        .status-waiting { background: #ff9800; color: #fff; }
+        .status-host { background: #ffd700; color: #1a1a2e; }
+        .lobby-actions { display: flex; gap: 10px; margin-top: 15px; }
+        .lobby-actions button { flex: 1; }
+
+        #game-wrapper { display: none; flex-direction: column; width: 100%; height: 100%; }
+        #header { background: linear-gradient(135deg, #2d2d44 0%, #1a1a2e 100%); padding: 6px 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #4a4a6a; height: 44px; }
+        .header-left { display: flex; align-items: center; gap: 15px; }
+        #title { color: #ffd700; font-size: 16px; }
+        #current-player { padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+        #game-mode-badge { padding: 4px 8px; border-radius: 8px; font-size: 10px; background: #9c27b0; color: #fff; }
+        #map-badge { padding: 4px 8px; border-radius: 8px; font-size: 10px; background: #2196F3; color: #fff; }
+        #ping-display { font-size: 10px; color: #4CAF50; }
+        .resources { display: flex; gap: 12px; }
+        .resource { display: flex; align-items: center; gap: 4px; color: #fff; font-size: 12px; background: rgba(255,255,255,0.1); padding: 4px 8px; border-radius: 10px; }
+        #main-container { display: flex; flex: 1; overflow: hidden; }
+        #game-area { flex: 1; position: relative; overflow: hidden; }
+        #gameCanvas { display: block; width: 100%; height: 100%; background: #228B22; }
+        #sidebar { width: 250px; background: linear-gradient(180deg, #2d2d44 0%, #1f1f35 100%); padding: 8px; border-left: 2px solid #4a4a6a; overflow-y: auto; }
+        .panel { background: rgba(0,0,0,0.3); border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+        .panel-title { color: #ffd700; font-size: 10px; margin-bottom: 5px; text-transform: uppercase; border-bottom: 1px solid #4a4a6a; padding-bottom: 3px; }
+        .btn { width: 100%; padding: 7px; margin: 2px 0; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; display: flex; justify-content: space-between; align-items: center; transition: all 0.15s; font-weight: bold; }
+        .btn-building { background: linear-gradient(135deg, #4a3728 0%, #2d1f16 100%); color: #deb887; border: 1px solid #8b7355; }
+        .btn-unit { background: linear-gradient(135deg, #2e4a28 0%, #1a2d16 100%); color: #98d887; border: 1px solid #558b55; }
+        .btn-action { background: linear-gradient(135deg, #28404a 0%, #162d1a 100%); color: #87d8d8; border: 1px solid #558b8b; }
+        .btn:hover:not(:disabled) { opacity: 0.85; transform: scale(1.01); }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .quick-nav { display: flex; gap: 4px; }
+        .quick-nav button { flex: 1; padding: 5px; font-size: 10px; border: none; border-radius: 4px; cursor: pointer; background: #444; color: #fff; }
+        #minimap { width: 100%; height: 90px; background: #1a3d1a; border-radius: 5px; border: 2px solid #4a4a6a; cursor: pointer; }
+        #selection-info { color: #fff; font-size: 10px; min-height: 40px; }
+        .health-bar { width: 100%; height: 5px; background: #333; border-radius: 3px; margin-top: 5px; overflow: hidden; }
+        .health-fill { height: 100%; background: #4CAF50; transition: width 0.2s; }
+        .players-list { display: flex; flex-direction: column; gap: 4px; }
+        .player-mini { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 4px; background: rgba(255,255,255,0.05); font-size: 10px; color: #fff; }
+        .player-mini-color { width: 12px; height: 12px; border-radius: 50%; }
+        .player-mini.eliminated { opacity: 0.4; text-decoration: line-through; }
+        .player-mini.is-ai { border: 1px dashed #9c27b0; }
+        #help-panel { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.7); color: #888; padding: 6px; border-radius: 5px; font-size: 9px; }
+        .training-queue { display: flex; gap: 3px; margin-top: 8px; flex-wrap: wrap; padding: 6px; background: rgba(0,0,0,0.3); border-radius: 5px; }
+        .queue-item { width: 32px; height: 32px; background: rgba(255,255,255,0.1); border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 16px; position: relative; border: 2px solid #4a4a6a; }
+        .queue-item.training { border-color: #4CAF50; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%, 100% { box-shadow: 0 0 4px #4CAF50; } 50% { box-shadow: 0 0 12px #4CAF50; } }
+        .queue-progress { position: absolute; bottom: 0; left: 0; height: 3px; background: #4CAF50; border-radius: 0 0 3px 3px; }
+        #notifications { position: absolute; top: 50px; right: 260px; width: 250px; z-index: 50; }
+        .notification { background: rgba(0,0,0,0.85); color: #fff; padding: 10px 12px; border-radius: 6px; margin-bottom: 6px; font-size: 12px; border-left: 3px solid #ffd700; animation: slideIn 0.2s ease-out; }
+        .notification.success { border-left-color: #4CAF50; }
+        .notification.error { border-left-color: #f44336; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        #chat-box { max-height: 60px; overflow-y: auto; font-size: 9px; margin-bottom: 4px; }
+        .chat-msg { padding: 1px 0; color: #aaa; }
+        .chat-msg b { color: #fff; }
+        #chat-input { width: 100%; padding: 5px; border: 1px solid #4a4a6a; border-radius: 4px; background: #2d2d44; color: #fff; font-size: 10px; }
+        #victory-screen, #defeat-screen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); justify-content: center; align-items: center; flex-direction: column; z-index: 1000; }
+        #victory-screen h1 { color: #ffd700; font-size: 55px; text-shadow: 0 0 30px rgba(255,215,0,0.5); }
+        #defeat-screen h1 { color: #ff4444; font-size: 55px; text-shadow: 0 0 30px rgba(255,0,0,0.5); }
+        .end-text { color: #fff; font-size: 20px; margin-top: 12px; }
+        .restart-btn { margin-top: 25px; padding: 12px 35px; font-size: 18px; background: linear-gradient(135deg, #ffd700 0%, #ffaa00 100%); border: none; border-radius: 8px; cursor: pointer; color: #1a1a2e; font-weight: bold; }
+        .restart-btn:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="menu-screen">
+        <h1>⚔️ RTS Médiéval</h1>
+        <h2>Stratégie en Temps Réel</h2>
+        <div class="menu-box">
+            <h3>Choisissez votre mode</h3>
+            <input type="text" id="player-name" class="menu-input" placeholder="Votre pseudo..." maxlength="20" value="Joueur">
+            
+            <div class="mode-selector">
+                <div class="mode-btn active" onclick="selectMode('solo')" id="mode-solo">
+                    <span class="icon">🤖</span>
+                    <strong>Solo vs IA</strong>
+                    <span class="label">Contre l'ordinateur</span>
+                </div>
+                <div class="mode-btn" onclick="selectMode('multi')" id="mode-multi">
+                    <span class="icon">🌐</span>
+                    <strong>Multijoueur</strong>
+                    <span class="label">En réseau</span>
+                </div>
+            </div>
+            
+            <!-- SECTION MAP - VISIBLE POUR LES 2 MODES -->
+            <div class="map-section">
+                <div class="map-section-title">🗺️ Choisir une Map</div>
+                <div class="map-selector" id="map-selector">
+                    <div class="map-option selected" onclick="selectMap('classic')" data-map="classic">
+                        <span class="map-icon">🏰</span>
+                        <span class="map-name">Classique</span>
+                        <span class="map-desc">Équilibrée</span>
+                    </div>
+                    <div class="map-option" onclick="selectMap('forest')" data-map="forest">
+                        <span class="map-icon">🌲</span>
+                        <span class="map-name">Forêt Dense</span>
+                        <span class="map-desc">Beaucoup de bois</span>
+                    </div>
+                    <div class="map-option" onclick="selectMap('goldRush')" data-map="goldRush">
+                        <span class="map-icon">💰</span>
+                        <span class="map-name">Ruée vers l'Or</span>
+                        <span class="map-desc">Or au centre</span>
+                    </div>
+                    <div class="map-option" onclick="selectMap('islands')" data-map="islands">
+                        <span class="map-icon">🏝️</span>
+                        <span class="map-name">Archipel</span>
+                        <span class="map-desc">Bases isolées</span>
+                    </div>
+                    <div class="map-option" onclick="selectMap('arena')" data-map="arena">
+                        <span class="map-icon">⚔️</span>
+                        <span class="map-name">Arène</span>
+                        <span class="map-desc">Combat rapide</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- OPTIONS SOLO -->
+            <div id="solo-options">
+                <label style="color:#888;font-size:11px;">Difficulté:</label>
+                <select id="ai-difficulty" class="menu-input" style="margin-top:4px;">
+                    <option value="easy">🟢 Facile</option>
+                    <option value="medium" selected>🟡 Moyen</option>
+                    <option value="hard">🔴 Difficile</option>
+                </select>
+                <label style="color:#888;font-size:11px;margin-top:8px;display:block;">Adversaires:</label>
+                <select id="ai-count" class="menu-input" style="margin-top:4px;">
+                    <option value="1">1 IA (1v1)</option>
+                    <option value="2">2 IA (1v1v1)</option>
+                </select>
+                <label style="color:#888;font-size:11px;margin-top:8px;display:block;">🏃 Vitesse des unités:</label>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+                    <input type="range" id="speed-slider" min="0.3" max="1.5" step="0.1" value="0.7" style="flex:1;" oninput="updateSpeedLabel()">
+                    <span id="speed-label" style="color:#ffd700;font-weight:bold;min-width:40px;">x0.7</span>
+                </div>
+                <button class="menu-btn menu-btn-primary" onclick="startSoloGame()">🎮 Lancer la Partie Solo</button>
+            </div>
+            
+            <!-- OPTIONS MULTI -->
+            <div id="multi-options" style="display:none;">
+                <button class="menu-btn menu-btn-primary" onclick="createRoom()">🏰 Créer une Partie</button>
+                <div class="menu-divider"><span>ou rejoindre</span></div>
+                <input type="text" id="room-code" class="menu-input" placeholder="Code room (ex: ABC12)" maxlength="5" style="text-transform: uppercase;">
+                <button class="menu-btn menu-btn-secondary" onclick="joinRoom()">🚪 Rejoindre une Partie</button>
+            </div>
+            
+            <div id="menu-error" class="error-message"></div>
+        </div>
+    </div>
+
+    <div id="lobby-screen">
+        <div class="lobby-box">
+            <div class="lobby-code">
+                <span>Code de la Room</span>
+                <h2 id="display-room-code">-----</h2>
+                <span style="color:#4CAF50;">📋 Partage ce code!</span>
+            </div>
+            <div id="lobby-map-info" style="text-align:center;color:#ffd700;margin-bottom:10px;font-size:16px;">🗺️ Map: Classique</div>
+            
+            <!-- VITESSE DES UNITÉS EN MULTIJOUEUR (visible uniquement pour le host) -->
+            <div id="multi-speed-section" style="background:rgba(0,0,0,0.3);padding:12px;border-radius:8px;margin:15px 0;">
+                <label style="color:#ffd700;font-size:12px;font-weight:bold;">🏃 Vitesse des unités (fluide):</label>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+                    <input type="range" id="multi-speed-slider" min="0.1" max="1.5" step="0.1" value="0.2" style="flex:1;" oninput="updateMultiSpeedLabel()">
+                    <span id="multi-speed-label" style="color:#ffd700;font-weight:bold;min-width:40px;">x0.2</span>
+                </div>
+                <small style="color:#888;font-size:10px;display:block;margin-top:4px;">Affecte la fluidité visuelle des mouvements</small>
+            </div>
+            
+            <div class="player-list" id="player-list"></div>
+            <div class="lobby-actions">
+                <button class="menu-btn menu-btn-secondary" id="ready-btn" onclick="toggleReady()">⏳ Je suis Prêt</button>
+                <button class="menu-btn menu-btn-primary" id="start-btn" onclick="requestStartGame()" style="display:none;">🎮 Lancer</button>
+            </div>
+            <div id="lobby-error" class="error-message"></div>
+            <button class="menu-btn menu-btn-danger" onclick="leaveRoom()" style="margin-top:12px;">🚪 Quitter</button>
+        </div>
+    </div>
+
+    <div id="game-wrapper">
+        <div id="header">
+            <div class="header-left">
+                <div id="title">⚔️ RTS Médiéval</div>
+                <div id="current-player">Joueur</div>
+                <div id="game-mode-badge">SOLO</div>
+                <div id="map-badge">Classique</div>
+                <div id="ping-display"></div>
+            </div>
+            <div class="resources">
+                <div class="resource">
+                    <svg width="20" height="16" viewBox="0 0 20 16">
+                        <!-- Bûche de bois -->
+                        <ellipse cx="4" cy="8" rx="4" ry="7" fill="#8B4513"/>
+                        <rect x="4" y="1" width="14" height="14" fill="#A0522D"/>
+                        <ellipse cx="18" cy="8" rx="2" ry="7" fill="#CD853F"/>
+                        <ellipse cx="4" cy="8" rx="2.5" ry="5" fill="#D2691E"/>
+                        <circle cx="4" cy="8" r="1.5" fill="#8B4513"/>
+                        <circle cx="4" cy="5" r="0.5" fill="#654321"/>
+                        <circle cx="4" cy="11" r="0.5" fill="#654321"/>
+                    </svg>
+                    <span id="wood">200</span>
+                </div>
+                <div class="resource">
+                    <svg width="18" height="16" viewBox="0 0 18 16">
+                        <!-- Épi de blé -->
+                        <ellipse cx="9" cy="4" rx="3" ry="4" fill="#F4A460"/>
+                        <ellipse cx="6" cy="6" rx="2" ry="3" fill="#DAA520"/>
+                        <ellipse cx="12" cy="6" rx="2" ry="3" fill="#DAA520"/>
+                        <rect x="8" y="7" width="2" height="8" fill="#228B22"/>
+                    </svg>
+                    <span id="food">200</span>
+                </div>
+                <div class="resource">
+                    <svg width="20" height="14" viewBox="0 0 20 14">
+                        <!-- Lingot d'or -->
+                        <polygon points="2,12 6,4 14,4 18,12" fill="#FFD700"/>
+                        <polygon points="6,4 8,1 12,1 14,4" fill="#FFEC8B"/>
+                        <polygon points="2,12 6,4 6,4 2,12" fill="#DAA520"/>
+                        <polygon points="14,4 18,12 18,12 14,4" fill="#B8860B"/>
+                        <line x1="6" y1="4" x2="6" y2="4" stroke="#FFF8DC" stroke-width="1"/>
+                    </svg>
+                    <span id="gold">100</span>
+                </div>
+                <div class="resource">👥 <span id="population">0/10</span></div>
+            </div>
+        </div>
+        <div id="main-container">
+            <div id="game-area">
+                <canvas id="gameCanvas"></canvas>
+                <div id="help-panel"><b>Clic gauche:</b> Sélectionner | <b>Clic droit:</b> Action | <b>ZQSD:</b> Caméra | <b>🗼 Tour:</b> Tire des flèches!</div>
+                <div id="notifications"></div>
+            </div>
+            <div id="sidebar">
+                <div class="panel">
+                    <div class="panel-title">👥 Joueurs</div>
+                    <div class="players-list" id="players-list"></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">📍 Navigation</div>
+                    <div class="quick-nav">
+                        <button onclick="goToBase()">🏰 Ma Base</button>
+                        <button onclick="toggleMusic()" id="music-btn">🎵 Musique</button>
+                        <button onclick="abandonGame()" style="background:#d32f2f;">🏳️</button>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">📋 Sélection</div>
+                    <div id="selection-info">Cliquez sur une unité</div>
+                </div>
+                <div class="panel" id="action-panel" style="display:none;">
+                    <div class="panel-title">🎯 Actions</div>
+                    <div id="action-buttons"></div>
+                </div>
+                <div class="panel" id="building-panel">
+                    <div class="panel-title">🏗️ Construire</div>
+                    <button class="btn btn-building" onclick="selectBuilding('house')"><span>🏠 Maison (+5 pop)</span><span>🪵50</span></button>
+                    <button class="btn btn-building" onclick="selectBuilding('barracks')"><span>🏛️ Caserne</span><span>🪵100 🪙50</span></button>
+                    <button class="btn btn-building" onclick="selectBuilding('tower')"><span>🗼 Tour (tire!)</span><span>🪵75 🪙25</span></button>
+                    <button class="btn btn-building" onclick="selectBuilding('farm')"><span>🌾 Ferme (+100🌾)</span><span>🪵60</span></button>
+                    <button class="btn btn-building" onclick="selectBuilding('market')"><span>🏪 Marché</span><span>🪵80 🪙40</span></button>
+                </div>
+                <div class="panel" id="unit-panel" style="display:none;">
+                    <div class="panel-title">⚔️ Entraîner</div>
+                    <div id="unit-buttons"></div>
+                    <div class="training-queue" id="training-queue"></div>
+                </div>
+                <div class="panel" id="market-panel" style="display:none;">
+                    <div class="panel-title">🏪 Marché - Échange</div>
+                    <div id="market-buttons">
+                        <button class="btn btn-action" onclick="tradeResources('wood', 'gold')">
+                            <span style="display:flex;align-items:center;gap:4px;">
+                                <svg width="16" height="12" viewBox="0 0 20 16"><ellipse cx="4" cy="8" rx="4" ry="7" fill="#8B4513"/><rect x="4" y="1" width="14" height="14" fill="#A0522D"/><ellipse cx="18" cy="8" rx="2" ry="7" fill="#CD853F"/></svg>
+                                100 →
+                                <svg width="16" height="12" viewBox="0 0 20 14"><polygon points="2,12 6,4 14,4 18,12" fill="#FFD700"/><polygon points="6,4 8,1 12,1 14,4" fill="#FFEC8B"/></svg>
+                                50
+                            </span>
+                        </button>
+                        <button class="btn btn-action" onclick="tradeResources('wood', 'food')">
+                            <span style="display:flex;align-items:center;gap:4px;">
+                                <svg width="16" height="12" viewBox="0 0 20 16"><ellipse cx="4" cy="8" rx="4" ry="7" fill="#8B4513"/><rect x="4" y="1" width="14" height="14" fill="#A0522D"/><ellipse cx="18" cy="8" rx="2" ry="7" fill="#CD853F"/></svg>
+                                100 →
+                                <svg width="16" height="14" viewBox="0 0 18 16"><ellipse cx="9" cy="4" rx="3" ry="4" fill="#F4A460"/><ellipse cx="6" cy="6" rx="2" ry="3" fill="#DAA520"/><ellipse cx="12" cy="6" rx="2" ry="3" fill="#DAA520"/><rect x="8" y="7" width="2" height="8" fill="#228B22"/></svg>
+                                80
+                            </span>
+                        </button>
+                        <button class="btn btn-action" onclick="tradeResources('food', 'gold')">
+                            <span style="display:flex;align-items:center;gap:4px;">
+                                <svg width="16" height="14" viewBox="0 0 18 16"><ellipse cx="9" cy="4" rx="3" ry="4" fill="#F4A460"/><ellipse cx="6" cy="6" rx="2" ry="3" fill="#DAA520"/><ellipse cx="12" cy="6" rx="2" ry="3" fill="#DAA520"/><rect x="8" y="7" width="2" height="8" fill="#228B22"/></svg>
+                                100 →
+                                <svg width="16" height="12" viewBox="0 0 20 14"><polygon points="2,12 6,4 14,4 18,12" fill="#FFD700"/><polygon points="6,4 8,1 12,1 14,4" fill="#FFEC8B"/></svg>
+                                40
+                            </span>
+                        </button>
+                        <button class="btn btn-action" onclick="tradeResources('food', 'wood')">
+                            <span style="display:flex;align-items:center;gap:4px;">
+                                <svg width="16" height="14" viewBox="0 0 18 16"><ellipse cx="9" cy="4" rx="3" ry="4" fill="#F4A460"/><ellipse cx="6" cy="6" rx="2" ry="3" fill="#DAA520"/><ellipse cx="12" cy="6" rx="2" ry="3" fill="#DAA520"/><rect x="8" y="7" width="2" height="8" fill="#228B22"/></svg>
+                                100 →
+                                <svg width="16" height="12" viewBox="0 0 20 16"><ellipse cx="4" cy="8" rx="4" ry="7" fill="#8B4513"/><rect x="4" y="1" width="14" height="14" fill="#A0522D"/><ellipse cx="18" cy="8" rx="2" ry="7" fill="#CD853F"/></svg>
+                                80
+                            </span>
+                        </button>
+                        <button class="btn btn-action" onclick="tradeResources('gold', 'wood')">
+                            <span style="display:flex;align-items:center;gap:4px;">
+                                <svg width="16" height="12" viewBox="0 0 20 14"><polygon points="2,12 6,4 14,4 18,12" fill="#FFD700"/><polygon points="6,4 8,1 12,1 14,4" fill="#FFEC8B"/></svg>
+                                50 →
+                                <svg width="16" height="12" viewBox="0 0 20 16"><ellipse cx="4" cy="8" rx="4" ry="7" fill="#8B4513"/><rect x="4" y="1" width="14" height="14" fill="#A0522D"/><ellipse cx="18" cy="8" rx="2" ry="7" fill="#CD853F"/></svg>
+                                100
+                            </span>
+                        </button>
+                        <button class="btn btn-action" onclick="tradeResources('gold', 'food')">
+                            <span style="display:flex;align-items:center;gap:4px;">
+                                <svg width="16" height="12" viewBox="0 0 20 14"><polygon points="2,12 6,4 14,4 18,12" fill="#FFD700"/><polygon points="6,4 8,1 12,1 14,4" fill="#FFEC8B"/></svg>
+                                50 →
+                                <svg width="16" height="14" viewBox="0 0 18 16"><ellipse cx="9" cy="4" rx="3" ry="4" fill="#F4A460"/><ellipse cx="6" cy="6" rx="2" ry="3" fill="#DAA520"/><ellipse cx="12" cy="6" rx="2" ry="3" fill="#DAA520"/><rect x="8" y="7" width="2" height="8" fill="#228B22"/></svg>
+                                100
+                            </span>
+                        </button>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-title">🗺️ Carte</div>
+                    <canvas id="minimap"></canvas>
+                </div>
+                <div class="panel" id="chat-panel">
+                    <div class="panel-title">💬 Chat</div>
+                    <div id="chat-box"></div>
+                    <input type="text" id="chat-input" placeholder="Entrée pour envoyer..." maxlength="150">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="victory-screen">
+        <h1>🏆 VICTOIRE!</h1>
+        <p class="end-text" id="victory-text"></p>
+        <button class="restart-btn" onclick="location.reload()">🔄 Menu</button>
+    </div>
+    <div id="defeat-screen">
+        <h1>💀 DÉFAITE</h1>
+        <p class="end-text" id="defeat-text"></p>
+        <button class="restart-btn" onclick="location.reload()">🔄 Menu</button>
+    </div>
+
+    <script>
+        // ==========================================
+        // CONFIGURATION
+        // ==========================================
+        const CONFIG = {
+            MAP_WIDTH: 4000,
+            MAP_HEIGHT: 3000,
+            TILE_SIZE: 40,
+            SCROLL_SPEED: 16,
+            SCROLL_MARGIN: 40,
+            INTERPOLATION_SPEED: 0.15
+        };
+
+        const PLAYER_COLORS = ['#4a90d9', '#d94a4a', '#4ad94a', '#d9d94a'];
+        const PLAYER_SPAWN_POSITIONS = [
+            { x: 400, y: 400 },
+            { x: 3600, y: 2600 },
+            { x: 3600, y: 400 },
+            { x: 400, y: 2600 }
+        ];
+
+        const BUILDINGS = {
+            townhall: { name: 'Centre-ville', size: 70, hp: 10000, cost: {}, units: ['villager'], icon: '🏰' },
+            house: { name: 'Maison', size: 45, hp: 300, cost: { wood: 50 }, popBonus: 5, icon: '🏠' },
+            barracks: { name: 'Caserne', size: 55, hp: 800, cost: { wood: 100, gold: 50 }, units: ['soldier', 'archer', 'knight'], icon: '⚔️' },
+            tower: { name: 'Tour', size: 40, hp: 600, cost: { wood: 75, gold: 25 }, attackRange: 200, attackDamage: 25, attackSpeed: 1000, icon: '🗼' },
+            farm: { name: 'Ferme', size: 50, hp: 200, cost: { wood: 60 }, foodBonus: 100, icon: '🌾' },
+            market: { name: 'Marché', size: 50, hp: 400, cost: { wood: 80, gold: 40 }, icon: '🏪' },
+            cave: { name: 'Grotte', size: 60, hp: 9999, cost: {}, icon: '⛰️' }
+        };
+
+        const UNITS = {
+            villager: { name: 'Villageois', cost: { food: 50 }, hp: 45, speed: 5, size: 12, attackDamage: 4, attackRange: 20, attackSpeed: 1000, gatherRate: 20, trainTime: 2000, icon: '👷' },
+            soldier: { name: 'Fantassin', cost: { food: 60, gold: 20 }, hp: 100, speed: 7, size: 14, attackDamage: 15, attackRange: 25, attackSpeed: 600, trainTime: 3000, icon: '⚔️' },
+            archer: { name: 'Archer', cost: { wood: 30, gold: 40 }, hp: 60, speed: 8, size: 12, attackDamage: 12, attackRange: 150, attackSpeed: 800, trainTime: 4000, icon: '🏹' },
+            knight: { name: 'Chevalier', cost: { food: 100, gold: 80 }, hp: 180, speed: 11, size: 16, attackDamage: 25, attackRange: 30, attackSpeed: 600, trainTime: 6000, icon: '🐴' },
+            goblin: { name: 'Gobelin', cost: {}, hp: 35, speed: 9, size: 10, attackDamage: 8, attackRange: 20, attackSpeed: 700, icon: '👹' }
+        };
+
+        const WAVE_INTERVAL = 180000; // 3 minutes
+        let nextWaveTime = WAVE_INTERVAL;
+        let waveCount = 0;
+
+        const RESOURCE_TYPES = {
+            tree: { name: 'Bois', icon: '🪵', color: '#4CAF50', key: 'wood' },
+            gold: { name: 'Or', icon: '🪙', color: '#FFD700', key: 'gold' },
+            berry: { name: 'Nourriture', icon: '🍎', color: '#E91E63', key: 'food' }
+        };
+
+        // Configuration des 5 maps
+        const MAP_CONFIGS = {
+            classic: { name: 'Classique', icon: '🏰', trees: 30, gold: 15, berries: 6 },
+            forest: { name: 'Forêt Dense', icon: '🌲', trees: 60, gold: 10, berries: 8 },
+            goldRush: { name: 'Ruée vers l\'Or', icon: '💰', trees: 20, gold: 35, berries: 5, goldCenter: true },
+            islands: { name: 'Archipel', icon: '🏝️', trees: 25, gold: 15, berries: 8, isolated: true },
+            arena: { name: 'Arène', icon: '⚔️', trees: 15, gold: 20, berries: 10, small: true }
+        };
+
+        // ==========================================
+        // ÉTAT
+        // ==========================================
+        let gameMode = 'solo';
+        let selectedMap = 'classic';
+        let speedMultiplier = 1.0; // Multiplicateur de vitesse des unités
+        let socket = null;
+        let myPlayerId = null;
+        let myPlayerName = 'Joueur';
+        let currentRoomCode = '';
+        let isHost = false;
+        let isReady = false;
+        let ping = 0;
+        
+        // Fonction pour mettre à jour le label de vitesse (Solo)
+        function updateSpeedLabel() {
+            const slider = document.getElementById('speed-slider');
+            const label = document.getElementById('speed-label');
+            if (slider && label) {
+                label.textContent = 'x' + parseFloat(slider.value).toFixed(1);
+            }
+        }
+        
+        // Fonction pour mettre à jour le label de vitesse (Multijoueur)
+        function updateMultiSpeedLabel() {
+            const slider = document.getElementById('multi-speed-slider');
+            const label = document.getElementById('multi-speed-label');
+            if (slider && label) {
+                label.textContent = 'x' + parseFloat(slider.value).toFixed(1);
+            }
+        }
+
+        let gameState = { entities: [], resources: [], players: [] };
+        let localEntities = {};
+        let entityIdCounter = 1;
+        let selectedEntities = [];
+        let placingBuilding = null;
+        let selectionBox = null;
+        let camera = { x: 0, y: 0 };
+        let mousePos = { x: 0, y: 0 };
+        let mouseScreen = { x: 0, y: 0 };
+        let mouseOnCanvas = false;
+        let keys = {};
+        let myBasePos = { x: 300, y: 300 };
+        let lastTime = 0;
+        let floatingTexts = [];
+        let projectiles = []; // Flèches des tours
+        let gameRunning = false;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimap = document.getElementById('minimap');
+        const minimapCtx = minimap.getContext('2d');
+
+        // ==========================================
+        // MENU - SÉLECTION MODE ET MAP
+        // ==========================================
+        function selectMode(mode) {
+            gameMode = mode;
+            document.getElementById('mode-solo').classList.toggle('active', mode === 'solo');
+            document.getElementById('mode-multi').classList.toggle('active', mode === 'multi');
+            document.getElementById('solo-options').style.display = mode === 'solo' ? 'block' : 'none';
+            document.getElementById('multi-options').style.display = mode === 'multi' ? 'block' : 'none';
+        }
+
+        function selectMap(mapId) {
+            selectedMap = mapId;
+            document.querySelectorAll('.map-option').forEach(el => {
+                el.classList.toggle('selected', el.dataset.map === mapId);
+            });
+            console.log('🗺️ Map sélectionnée:', mapId, MAP_CONFIGS[mapId].name);
+        }
+
+        function showMenuError(msg) {
+            document.getElementById('menu-error').textContent = msg;
+            setTimeout(() => document.getElementById('menu-error').textContent = '', 3000);
+        }
+
+        function showLobbyError(msg) {
+            document.getElementById('lobby-error').textContent = msg;
+            setTimeout(() => document.getElementById('lobby-error').textContent = '', 3000);
+        }
+
+        // ==========================================
+        // MODE SOLO
+        // ==========================================
+        function startSoloGame() {
+            myPlayerName = document.getElementById('player-name').value.trim() || 'Joueur';
+            const aiCount = parseInt(document.getElementById('ai-count').value);
+            const aiDifficulty = document.getElementById('ai-difficulty').value;
+            speedMultiplier = parseFloat(document.getElementById('speed-slider').value) || 1.0;
+            
+            myPlayerId = 'player-0';
+            gameMode = 'solo';
+            
+            gameState.players = [{
+                id: myPlayerId, name: myPlayerName, color: PLAYER_COLORS[0],
+                resources: { wood: 200, food: 200, gold: 100 },
+                popCurrent: 0, popMax: 10, alive: true, isAI: false
+            }];
+            
+            for (let i = 0; i < aiCount; i++) {
+                gameState.players.push({
+                    id: `ai-${i + 1}`, name: `IA ${i + 1}`, color: PLAYER_COLORS[i + 1],
+                    resources: { wood: 200, food: 200, gold: 100 },
+                    popCurrent: 0, popMax: 10, alive: true, isAI: true,
+                    aiDifficulty, aiTimer: 0
+                });
+            }
+            
+            document.getElementById('menu-screen').style.display = 'none';
+            document.getElementById('game-wrapper').style.display = 'flex';
+            document.getElementById('game-mode-badge').textContent = 'SOLO';
+            document.getElementById('map-badge').textContent = MAP_CONFIGS[selectedMap].icon + ' ' + MAP_CONFIGS[selectedMap].name;
+            document.getElementById('chat-panel').style.display = 'none';
+            
+            initGame();
+        }
+
+        // ==========================================
+        // MODE MULTIJOUEUR
+        // ==========================================
+        let socketConnecting = false;
+        let socketConnected = false;
+
+        function initSocket(callback) {
+            if (socket && socketConnected) {
+                callback();
+                return;
+            }
+            
+            if (socketConnecting) {
+                showMenuError('⏳ Connexion en cours...');
+                return;
+            }
+
+            if (typeof io === 'undefined') {
+                showMenuError('❌ Serveur non démarré! Lancez: node server.js');
+                return;
+            }
+
+            socketConnecting = true;
+            showMenuError('⏳ Connexion au serveur...');
+
+            try {
+                socket = io({
+                    transports: ['websocket', 'polling'],
+                    timeout: 10000,
+                    reconnection: true,
+                    reconnectionAttempts: 5,
+                    reconnectionDelay: 1000
+                });
+
+                socket.on('connect', () => {
+                    console.log('✅ Connecté au serveur!');
+                    socketConnected = true;
+                    socketConnecting = false;
+                    showMenuError('');
+                    setupSocketEvents();
+                    callback();
+                });
+
+                socket.on('connect_error', (err) => {
+                    console.error('❌ Erreur connexion:', err.message);
+                    socketConnecting = false;
+                    socketConnected = false;
+                    showMenuError('❌ Serveur non accessible! Lancez: node server.js');
+                });
+
+                socket.on('disconnect', (reason) => {
+                    console.log('🔌 Déconnecté:', reason);
+                    socketConnected = false;
+                });
+
+                socket.on('reconnect', (attemptNumber) => {
+                    console.log('🔄 Reconnecté après', attemptNumber, 'tentatives');
+                    notify('✅ Reconnecté!', 'success');
+                });
+
+                setTimeout(() => {
+                    if (!socketConnected && socketConnecting) {
+                        socketConnecting = false;
+                        showMenuError('❌ Timeout! Le serveur ne répond pas.');
+                        if (socket) { socket.disconnect(); socket = null; }
+                    }
+                }, 10000);
+
+            } catch (e) {
+                console.error('❌ Exception:', e);
+                socketConnecting = false;
+                showMenuError('❌ Erreur de connexion: ' + e.message);
+            }
+        }
+
+        function createRoom() {
+            const name = document.getElementById('player-name').value.trim();
+            if (!name) { showMenuError('Entrez votre pseudo!'); return; }
+            myPlayerName = name;
+            
+            initSocket(() => {
+                console.log('📤 Création room avec map:', selectedMap);
+                socket.emit('createRoom', { playerName: name, mapType: selectedMap });
+            });
+        }
+
+        function joinRoom() {
+            const name = document.getElementById('player-name').value.trim();
+            const code = document.getElementById('room-code').value.trim().toUpperCase();
+            if (!name) { showMenuError('Entrez votre pseudo!'); return; }
+            if (!code || code.length < 4) { showMenuError('Code invalide!'); return; }
+            myPlayerName = name;
+            
+            initSocket(() => {
+                console.log('📤 Rejoindre room:', code);
+                socket.emit('joinRoom', { playerName: name, roomCode: code });
+            });
+        }
+
+        function toggleReady() {
+            isReady = !isReady;
+            document.getElementById('ready-btn').textContent = isReady ? '✅ Prêt!' : '⏳ Je suis Prêt';
+            document.getElementById('ready-btn').style.background = isReady ? '#4CAF50' : '';
+            socket.emit('playerReady');
+        }
+
+        function requestStartGame() { socket.emit('startGame'); }
+        function leaveRoom() { location.reload(); }
+
+        function setupSocketEvents() {
+            socket.off('error');
+            socket.off('roomCreated');
+            socket.off('roomJoined');
+            socket.off('lobbyUpdate');
+            socket.off('gameStarted');
+            socket.off('gs');
+            socket.off('projectile');
+            socket.off('cmdAck');
+            socket.off('chat');
+            socket.off('playerEliminated');
+            socket.off('playerLeft');
+            socket.off('gameOver');
+            
+            socket.on('error', (data) => {
+                if (document.getElementById('lobby-screen').style.display === 'flex') {
+                    showLobbyError(data.message);
+                } else {
+                    showMenuError(data.message);
+                }
+            });
+
+            socket.on('roomCreated', (data) => {
+                myPlayerId = data.playerId;
+                currentRoomCode = data.roomCode;
+                isHost = data.isHost;
+                document.getElementById('menu-screen').style.display = 'none';
+                document.getElementById('lobby-screen').style.display = 'flex';
+                document.getElementById('display-room-code').textContent = data.roomCode;
+                document.getElementById('lobby-map-info').textContent = `🗺️ Map: ${MAP_CONFIGS[selectedMap]?.name || 'Classique'}`;
+                if (isHost) {
+                    document.getElementById('start-btn').style.display = 'block';
+                    document.getElementById('ready-btn').style.display = 'none';
+                }
+            });
+
+            socket.on('roomJoined', (data) => {
+                myPlayerId = data.playerId;
+                currentRoomCode = data.roomCode;
+                isHost = data.isHost;
+                selectedMap = data.mapType || 'classic';
+                document.getElementById('menu-screen').style.display = 'none';
+                document.getElementById('lobby-screen').style.display = 'flex';
+                document.getElementById('display-room-code').textContent = data.roomCode;
+                document.getElementById('lobby-map-info').textContent = `🗺️ Map: ${MAP_CONFIGS[selectedMap]?.name || 'Classique'}`;
+            });
+
+            socket.on('lobbyUpdate', (data) => {
+                document.getElementById('player-list').innerHTML = data.players.map(p => `
+                    <div class="player-item">
+                        <div class="player-name">
+                            <div class="player-color" style="background:${p.color}"></div>
+                            ${p.name} ${p.id === myPlayerId ? '(Toi)' : ''}
+                        </div>
+                        <div class="player-status ${p.isHost ? 'status-host' : (p.ready ? 'status-ready' : 'status-waiting')}">
+                            ${p.isHost ? '👑 Host' : (p.ready ? '✅' : '⏳')}
+                        </div>
+                    </div>
+                `).join('');
+                if (data.hostId === myPlayerId && !isHost) {
+                    isHost = true;
+                    document.getElementById('start-btn').style.display = 'block';
+                    document.getElementById('ready-btn').style.display = 'none';
+                }
+            });
+
+            socket.on('gameStarted', (data) => {
+                gameMode = 'multi';
+                
+                // Récupérer la vitesse choisie dans le lobby
+                const multiSpeedSlider = document.getElementById('multi-speed-slider');
+                if (multiSpeedSlider) {
+                    speedMultiplier = parseFloat(multiSpeedSlider.value) || 0.7;
+                }
+                
+                parseGameState(data.gameState);
+                document.getElementById('lobby-screen').style.display = 'none';
+                document.getElementById('game-wrapper').style.display = 'flex';
+                document.getElementById('game-mode-badge').textContent = 'MULTI';
+                document.getElementById('game-mode-badge').style.background = '#4CAF50';
+                document.getElementById('map-badge').textContent = MAP_CONFIGS[selectedMap]?.icon + ' ' + MAP_CONFIGS[selectedMap]?.name;
+                
+                const myPlayer = gameState.players.find(p => p.id === myPlayerId);
+                if (myPlayer) {
+                    const idx = gameState.players.indexOf(myPlayer);
+                    myBasePos = PLAYER_SPAWN_POSITIONS[idx] || { x: 300, y: 300 };
+                }
+                
+                initGameMulti();
+            });
+
+            socket.on('gs', (compressed) => {
+                parseCompressedState(compressed);
+                updateResourcesUI();
+                updatePlayersUI();
+            });
+
+            // Réception des projectiles du serveur
+            socket.on('projectile', (data) => {
+                projectiles.push({
+                    fromX: data.fx, fromY: data.fy,
+                    toX: data.tx, toY: data.ty,
+                    progress: 0, duration: 400
+                });
+            });
+
+            socket.on('cmdAck', (data) => {});
+            socket.on('chat', (data) => addChatMessage(data.playerName, data.message));
+            socket.on('playerEliminated', (data) => notify(`💀 ${data.playerName} éliminé!`, 'error'));
+            socket.on('playerLeft', (data) => addChatMessage('🚪', `${data.playerName} parti`));
+
+            socket.on('gameOver', (data) => {
+                if (data.winnerId === myPlayerId) {
+                    document.getElementById('victory-text').textContent = 'Victoire!';
+                    document.getElementById('victory-screen').style.display = 'flex';
+                } else {
+                    document.getElementById('defeat-text').textContent = `${data.winnerName} gagne!`;
+                    document.getElementById('defeat-screen').style.display = 'flex';
+                }
+                gameRunning = false;
+            });
+
+            // Ping
+            setInterval(() => {
+                if (socketConnected) {
+                    const start = Date.now();
+                    socket.emit('ping');
+                    socket.once('pong', () => {
+                        ping = Date.now() - start;
+                        document.getElementById('ping-display').textContent = `${ping}ms`;
+                        document.getElementById('ping-display').style.color = ping < 50 ? '#4CAF50' : ping < 100 ? '#ff9800' : '#f44336';
+                    });
+                }
+            }, 3000);
+        }
+
+        function parseCompressedState(c) {
+            gameState.players = c.players.map(p => ({
+                id: p.id, name: p.name, color: p.color,
+                resources: p.res, popCurrent: p.pop, popMax: p.popMax, alive: p.alive
+            }));
+
+            gameState.entities = c.entities.map(e => {
+                const base = {
+                    id: e.id,
+                    type: e.t === 'b' ? 'building' : 'unit',
+                    playerId: e.pid,
+                    x: e.x, y: e.y,
+                    hp: e.hp, maxHp: e.mhp, size: e.sz
+                };
+
+                if (!localEntities[e.id]) {
+                    localEntities[e.id] = { x: e.x, y: e.y };
+                }
+
+                if (e.t === 'b') {
+                    base.buildingType = e.bt;
+                    base.units = e.units || [];
+                    base.trainingQueue = (e.tq || []).map(q => ({
+                        unitType: q.ut, progress: q.p, trainTime: q.tt
+                    }));
+                    base.attackRange = BUILDINGS[e.bt]?.attackRange || 0;
+                } else {
+                    base.unitType = e.ut;
+                    base.state = e.st;
+                    base.gatherRate = e.gr || 0;
+                    base.carrying = e.carry;
+                    base.target = e.tgt;
+                }
+                return base;
+            });
+
+            gameState.resources = c.resources.map(r => ({
+                id: r.id, type: r.t, x: r.x, y: r.y, amount: r.a, size: r.sz
+            }));
+        }
+
+        function parseGameState(state) {
+            gameState = state;
+            state.entities.forEach(e => {
+                localEntities[e.id] = { x: e.x, y: e.y };
+            });
+        }
+
+        // ==========================================
+        // INITIALISATION DU JEU
+        // ==========================================
+        function initGame() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            setupEvents();
+            generateMap();
+            camera.x = Math.max(0, myBasePos.x - canvas.width / 2);
+            camera.y = Math.max(0, myBasePos.y - canvas.height / 2);
+            gameRunning = true;
+            lastTime = performance.now();
+            updatePlayersUI();
+            requestAnimationFrame(gameLoop);
+            notify(`🗺️ Map: ${MAP_CONFIGS[selectedMap].name}`, 'success');
+            notify('🏰 Détruisez les centres-villes ennemis!', 'success');
+            notify('🎵 Cliquez pour activer la musique', 'info');
+        }
+
+        function initGameMulti() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            setupEvents();
+            camera.x = Math.max(0, myBasePos.x - canvas.width / 2);
+            camera.y = Math.max(0, myBasePos.y - canvas.height / 2);
+            gameRunning = true;
+            lastTime = performance.now();
+            updatePlayersUI();
+            requestAnimationFrame(gameLoopMulti);
+            notify('🌐 Partie multijoueur!', 'success');
+        }
+
+        function resizeCanvas() {
+            const area = document.getElementById('game-area');
+            canvas.width = area.clientWidth;
+            canvas.height = area.clientHeight;
+            minimap.width = 230;
+            minimap.height = 90;
+        }
+
+        function generateMap() {
+            gameState.entities = [];
+            gameState.resources = [];
+            entityIdCounter = 1;
+            nextWaveTime = WAVE_INTERVAL;
+            waveCount = 0;
+            
+            const mapConfig = MAP_CONFIGS[selectedMap] || MAP_CONFIGS.classic;
+            console.log('🗺️ Génération map:', selectedMap, mapConfig);
+            
+            // Créer les bases des joueurs
+            gameState.players.forEach((player, index) => {
+                const spawn = PLAYER_SPAWN_POSITIONS[index];
+                createBuilding('townhall', spawn.x, spawn.y, player.id);
+                
+                // Ajouter une grotte près de chaque base
+                const caveAngle = Math.random() * Math.PI * 2;
+                createBuilding('cave', spawn.x + Math.cos(caveAngle) * 450, spawn.y + Math.sin(caveAngle) * 450, 'neutral');
+
+                for (let i = 0; i < 3; i++) {
+                    createUnit('villager', spawn.x + 50 + i * 30, spawn.y + 80, player.id);
+                }
+                if (player.id === myPlayerId) myBasePos = spawn;
+            });
+
+            generateResourcesForMap(mapConfig);
+        }
+
+        function generateResourcesForMap(config) {
+            const numPlayers = gameState.players.length;
+            
+            // Arbres
+            for (let g = 0; g < config.trees; g++) {
+                const gx = 200 + Math.random() * (CONFIG.MAP_WIDTH - 400);
+                const gy = 200 + Math.random() * (CONFIG.MAP_HEIGHT - 400);
+                if (PLAYER_SPAWN_POSITIONS.slice(0, numPlayers).some(sp => Math.hypot(gx - sp.x, gy - sp.y) < 180)) continue;
+                
+                const treeCount = selectedMap === 'forest' ? 12 + Math.random() * 8 : 6 + Math.random() * 4;
+                for (let i = 0; i < treeCount; i++) {
+                    const x = gx + (Math.random() - 0.5) * 120;
+                    const y = gy + (Math.random() - 0.5) * 120;
+                    if (x > 50 && x < CONFIG.MAP_WIDTH - 50 && y > 50 && y < CONFIG.MAP_HEIGHT - 50) {
+                        gameState.resources.push({ id: entityIdCounter++, type: 'tree', x, y, amount: 150 + Math.random() * 100, size: 18 + Math.random() * 8 });
+                    }
+                }
+            }
+
+            // Or au centre pour "Ruée vers l'Or"
+            if (config.goldCenter) {
+                const centerX = CONFIG.MAP_WIDTH / 2;
+                const centerY = CONFIG.MAP_HEIGHT / 2;
+                for (let i = 0; i < 10; i++) {
+                    const angle = (i / 10) * Math.PI * 2;
+                    const dist = 30 + Math.random() * 80;
+                    gameState.resources.push({ id: entityIdCounter++, type: 'gold', x: centerX + Math.cos(angle) * dist, y: centerY + Math.sin(angle) * dist, amount: 1000 + Math.random() * 500, size: 30 });
+                }
+            }
+            
+            // Or dispersé
+            for (let i = 0; i < config.gold; i++) {
+                let x, y, valid = false;
+                for (let attempt = 0; attempt < 20 && !valid; attempt++) {
+                    x = 150 + Math.random() * (CONFIG.MAP_WIDTH - 300);
+                    y = 150 + Math.random() * (CONFIG.MAP_HEIGHT - 300);
+                    valid = !PLAYER_SPAWN_POSITIONS.slice(0, numPlayers).some(sp => Math.hypot(x - sp.x, y - sp.y) < 200);
+                }
+                if (valid) gameState.resources.push({ id: entityIdCounter++, type: 'gold', x, y, amount: 500 + Math.random() * 300, size: 25 });
+            }
+
+            // Baies près des spawns
+            gameState.players.forEach((player, index) => {
+                const spawn = PLAYER_SPAWN_POSITIONS[index];
+                for (let i = 0; i < config.berries; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 100 + Math.random() * 60;
+                    gameState.resources.push({ id: entityIdCounter++, type: 'berry', x: spawn.x + Math.cos(angle) * dist, y: spawn.y + Math.sin(angle) * dist, amount: 250 + Math.random() * 100, size: 22 });
+                }
+            });
+        }
+
+        // ==========================================
+        // CRÉATION D'ENTITÉS
+        // ==========================================
+        function createBuilding(type, x, y, playerId) {
+            const def = BUILDINGS[type];
+            const building = {
+                id: entityIdCounter++, type: 'building', buildingType: type, playerId, x, y,
+                hp: def.hp, maxHp: def.hp, size: def.size,
+                units: def.units ? [...def.units] : [],
+                trainingQueue: [],
+                attackRange: def.attackRange || 0,
+                attackDamage: def.attackDamage || 0,
+                attackSpeed: def.attackSpeed || 0,
+                lastAttack: 0
+            };
+            gameState.entities.push(building);
+            const player = gameState.players.find(p => p.id === playerId);
+            if (player && def.popBonus) player.popMax += def.popBonus;
+            if (player && def.foodBonus) player.resources.food += def.foodBonus;
+            return building;
+        }
+
+        function createUnit(type, x, y, playerId) {
+            const def = UNITS[type];
+            const unit = {
+                id: entityIdCounter++, type: 'unit', unitType: type, playerId, x, y,
+                hp: def.hp, maxHp: def.hp, size: def.size, speed: def.speed,
+                attackDamage: def.attackDamage, attackRange: def.attackRange, attackSpeed: def.attackSpeed,
+                lastAttack: 0, gatherRate: def.gatherRate || 0, canBuild: type === 'villager',
+                target: null, state: 'idle', carrying: null, carryCapacity: 20
+            };
+            gameState.entities.push(unit);
+            const player = gameState.players.find(p => p.id === playerId);
+            if (player) player.popCurrent++;
+            return unit;
+        }
+
+        // ==========================================
+        // COMMANDES
+        // ==========================================
+        // Variable pour éviter les doubles clics
+        let lastTrainClick = 0;
+        
+        window.trainUnit = function(unitType, buildingId) {
+            // Anti-double clic (300ms minimum entre chaque clic)
+            const now = Date.now();
+            if (now - lastTrainClick < 300) return;
+            lastTrainClick = now;
+            
+            if (gameMode === 'multi') {
+                socket.emit('cmd', { type: 'train', unitType, buildingId: parseInt(buildingId) });
+                notify(`⏳ ${UNITS[unitType].icon} demandé...`, 'success');
+                return;
+            }
+            
+            const id = parseInt(buildingId, 10);
+            const building = gameState.entities.find(e => e.id === id && e.playerId === myPlayerId);
+            if (!building) { notify('❌ Bâtiment non trouvé!', 'error'); return; }
+
+            const def = UNITS[unitType];
+            if (!def) { notify('❌ Unité inconnue!', 'error'); return; }
+            
+            const player = gameState.players.find(p => p.id === myPlayerId);
+            if (!player) return;
+            
+            // Vérification population
+            if (player.popCurrent >= player.popMax) { 
+                notify('❌ Population max! Construisez une maison.', 'error'); 
+                return; 
+            }
+            
+            // Vérification ressources
+            for (const [res, amt] of Object.entries(def.cost)) {
+                if ((player.resources[res] || 0) < amt) { 
+                    notify(`❌ Pas assez de ${res}!`, 'error'); 
+                    return; 
+                }
+            }
+            
+            // Déduire les ressources
+            for (const [res, amt] of Object.entries(def.cost)) {
+                player.resources[res] -= amt;
+            }
+
+            // Ajouter à la file d'entraînement
+            building.trainingQueue.push({ unitType, trainTime: def.trainTime, progress: 0 });
+            notify(`⏳ ${def.icon} ${def.name} en entraînement...`, 'success');
+            
+            // Mettre à jour l'interface immédiatement
+            updateSelectionUI();
+            updateResourcesUI();
+        };
+
+        function selectBuilding(type) {
+            const hasVillager = selectedEntities.some(id => {
+                const e = gameState.entities.find(ent => ent.id === id);
+                return e && e.unitType === 'villager' && e.playerId === myPlayerId;
+            });
+            if (!hasVillager) { notify('❌ Sélectionnez un villageois!', 'error'); return; }
+            const def = BUILDINGS[type];
+            const player = gameState.players.find(p => p.id === myPlayerId);
+            for (const [res, amt] of Object.entries(def.cost)) {
+                if (player.resources[res] < amt) { notify('❌ Ressources insuffisantes!', 'error'); return; }
+            }
+            placingBuilding = type;
+            notify(`📍 Placez: ${def.name}`);
+        }
+
+        function buildStructure(type, x, y) {
+            if (gameMode === 'multi') {
+                socket.emit('cmd', { type: 'build', buildingType: type, x, y });
+                return true;
+            }
+            const def = BUILDINGS[type];
+            const player = gameState.players.find(p => p.id === myPlayerId);
+            for (const [res, amt] of Object.entries(def.cost)) {
+                if (player.resources[res] < amt) { notify('❌ Ressources insuffisantes!', 'error'); return false; }
+            }
+            const halfSize = def.size / 2 + 10;
+            if (gameState.entities.some(e => Math.hypot(e.x - x, e.y - y) < (e.size || 20) + halfSize)) {
+                notify('❌ Emplacement bloqué!', 'error'); return false;
+            }
+            for (const [res, amt] of Object.entries(def.cost)) player.resources[res] -= amt;
+            createBuilding(type, x, y, myPlayerId);
+            notify(`✅ ${def.icon} construit!`, 'success');
+            showFloatingText(x, y, def.icon, '#4CAF50');
+            return true;
+        }
+
+        function moveUnits(unitIds, tx, ty) {
+            if (gameMode === 'multi') { socket.emit('cmd', { type: 'move', unitIds, x: tx, y: ty }); return; }
+            unitIds.forEach(id => {
+                const unit = gameState.entities.find(e => e.id === id && e.type === 'unit' && e.playerId === myPlayerId);
+                if (unit) { unit.target = { type: 'move', x: tx, y: ty }; unit.state = 'moving'; }
+            });
+        }
+
+        function attackTarget(unitIds, targetId) {
+            if (gameMode === 'multi') { socket.emit('cmd', { type: 'attack', unitIds, targetId }); return; }
+            unitIds.forEach(id => {
+                const unit = gameState.entities.find(e => e.id === id && e.type === 'unit' && e.playerId === myPlayerId);
+                if (unit) { unit.target = { type: 'attack', entityId: targetId }; unit.state = 'attacking'; }
+            });
+        }
+
+        function gatherResource(unitIds, resourceId) {
+            if (gameMode === 'multi') { socket.emit('cmd', { type: 'gather', unitIds, resourceId }); return; }
+            unitIds.forEach(id => {
+                const unit = gameState.entities.find(e => e.id === id && e.type === 'unit' && e.playerId === myPlayerId);
+                if (unit && unit.gatherRate > 0) { unit.target = { type: 'gather', resourceId }; unit.state = 'gathering'; }
+            });
+        }
+
+        function gatherNearestResource(type) {
+            if (gameMode === 'multi') { socket.emit('cmd', { type: 'gatherNearest', unitIds: selectedEntities, resourceType: type }); return; }
+            const villagers = selectedEntities.map(id => gameState.entities.find(e => e.id === id)).filter(e => e && e.gatherRate > 0 && e.playerId === myPlayerId);
+            if (villagers.length === 0) { notify('❌ Sélectionnez des villageois!', 'error'); return; }
+            villagers.forEach(v => {
+                const nearest = gameState.resources.filter(r => r.type === type && r.amount > 0).sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y))[0];
+                if (nearest) { v.target = { type: 'gather', resourceId: nearest.id }; v.state = 'gathering'; }
+            });
+            notify(`🔍 ${villagers.length} en récolte`, 'success');
+        }
+
+        function goToBase() {
+            camera.x = Math.max(0, Math.min(myBasePos.x - canvas.width/2, CONFIG.MAP_WIDTH - canvas.width));
+            camera.y = Math.max(0, Math.min(myBasePos.y - canvas.height/2, CONFIG.MAP_HEIGHT - canvas.height));
+        }
+
+        // ==========================================
+        // ABANDON DE PARTIE
+        // ==========================================
+        function abandonGame() {
+            if (confirm('⚠️ Voulez-vous vraiment abandonner la partie ?')) {
+                gameRunning = false;
+                if (gameMode === 'multi' && socket) {
+                    socket.disconnect();
+                }
+                document.getElementById('game-wrapper').style.display = 'none';
+                document.getElementById('menu-screen').style.display = 'flex';
+                document.getElementById('victory-screen').style.display = 'none';
+                document.getElementById('defeat-screen').style.display = 'none';
+                
+                // Réinitialiser l'état
+                gameState = { entities: [], resources: [], players: [] };
+                selectedEntities = [];
+                placingBuilding = null;
+                projectiles = [];
+                floatingTexts = [];
+                notify('🏳️ Partie abandonnée', 'error');
+            }
+        }
+
+        // ==========================================
+        // MARCHÉ - ÉCHANGE DE RESSOURCES
+        // ==========================================
+        const TRADE_RATES = {
+            wood_to_gold: { from: 'wood', fromAmount: 100, to: 'gold', toAmount: 50 },
+            wood_to_food: { from: 'wood', fromAmount: 100, to: 'food', toAmount: 80 },
+            food_to_gold: { from: 'food', fromAmount: 100, to: 'gold', toAmount: 40 },
+            food_to_wood: { from: 'food', fromAmount: 100, to: 'wood', toAmount: 80 },
+            gold_to_wood: { from: 'gold', fromAmount: 50, to: 'wood', toAmount: 100 },
+            gold_to_food: { from: 'gold', fromAmount: 50, to: 'food', toAmount: 100 }
+        };
+
+        // Rendre la fonction globale pour les boutons onclick
+        window.tradeResources = function(from, to) {
+            console.log('🏪 tradeResources appelé:', from, '→', to);
+            
+            const player = gameState.players.find(p => p.id === myPlayerId);
+            if (!player) {
+                console.log('❌ Joueur non trouvé');
+                notify('❌ Erreur: joueur non trouvé!', 'error');
+                return;
+            }
+
+            // Vérifier qu'un marché est sélectionné
+            const hasMarket = selectedEntities.some(id => {
+                const e = gameState.entities.find(ent => ent.id === id);
+                return e && e.buildingType === 'market' && e.playerId === myPlayerId;
+            });
+            
+            if (!hasMarket) {
+                console.log('❌ Pas de marché sélectionné');
+                notify('❌ Sélectionnez un marché!', 'error');
+                return;
+            }
+
+            const tradeKey = `${from}_to_${to}`;
+            const rate = TRADE_RATES[tradeKey];
+            if (!rate) {
+                console.log('❌ Taux invalide:', tradeKey);
+                notify('❌ Échange invalide!', 'error');
+                return;
+            }
+
+            console.log('📊 Ressources actuelles:', player.resources);
+            console.log('📊 Besoin de:', rate.fromAmount, rate.from);
+
+            if (player.resources[rate.from] < rate.fromAmount) {
+                notify(`❌ Pas assez de ${rate.from}! (${Math.floor(player.resources[rate.from])}/${rate.fromAmount})`, 'error');
+                return;
+            }
+
+            // Effectuer l'échange
+            player.resources[rate.from] -= rate.fromAmount;
+            player.resources[rate.to] += rate.toAmount;
+
+            console.log('✅ Échange effectué! Nouvelles ressources:', player.resources);
+
+            const icons = { wood: '🪵', food: '🌾', gold: '🪙' };
+            notify(`✅ ${icons[rate.from]}${rate.fromAmount} → ${icons[rate.to]}${rate.toAmount}`, 'success');
+            
+            // Afficher texte flottant sur le marché
+            const market = gameState.entities.find(e => selectedEntities.includes(e.id) && e.buildingType === 'market');
+            if (market) {
+                showFloatingText(market.x, market.y, `+${rate.toAmount}${icons[rate.to]}`, '#4CAF50');
+            }
+
+            // Mettre à jour l'interface immédiatement
+            updateResourcesUI();
+
+            // En multijoueur, envoyer au serveur
+            if (gameMode === 'multi' && socket) {
+                socket.emit('cmd', { type: 'trade', from: rate.from, to: rate.to });
+            }
+        };
+
+        // ==========================================
+        // IA (Solo) - AMÉLIORÉE
+        // ==========================================
+        function updateAI(player, dt) {
+            player.aiTimer = (player.aiTimer || 0) + dt;
+            // Intervalles TRÈS courts pour moyen et difficile
+            const interval = player.aiDifficulty === 'easy' ? 2500 : player.aiDifficulty === 'medium' ? 800 : 400;
+            if (player.aiTimer < interval) return;
+            player.aiTimer = 0;
+
+            const myEnts = gameState.entities.filter(e => e.playerId === player.id);
+            const myUnits = myEnts.filter(e => e.type === 'unit');
+            const myBuildings = myEnts.filter(e => e.type === 'building');
+            const townhall = myBuildings.find(b => b.buildingType === 'townhall');
+            if (!townhall) { player.alive = false; return; }
+
+            const villagers = myUnits.filter(u => u.unitType === 'villager');
+            const soldiers = myUnits.filter(u => u.unitType !== 'villager');
+            const barracks = myBuildings.filter(b => b.buildingType === 'barracks');
+            const towers = myBuildings.filter(b => b.buildingType === 'tower');
+            const houses = myBuildings.filter(b => b.buildingType === 'house');
+            const farms = myBuildings.filter(b => b.buildingType === 'farm');
+
+            // Bonus de ressources AUGMENTÉS selon difficulté
+            if (player.aiDifficulty === 'easy') {
+                player.resources.wood += 1;
+                player.resources.food += 1;
+            } else if (player.aiDifficulty === 'medium') {
+                player.resources.wood += 5;
+                player.resources.food += 5;
+                player.resources.gold += 3;
+            } else if (player.aiDifficulty === 'hard') {
+                player.resources.wood += 12;
+                player.resources.food += 12;
+                player.resources.gold += 8;
+            }
+
+            // Nombre max de villageois selon difficulté
+            const maxVillagers = player.aiDifficulty === 'easy' ? 6 : player.aiDifficulty === 'medium' ? 12 : 20;
+            
+            // Entraîner des villageois
+            if (villagers.length < maxVillagers && player.resources.food >= 50 && player.popCurrent < player.popMax && townhall.trainingQueue.length < 5) {
+                player.resources.food -= 50;
+                townhall.trainingQueue.push({ unitType: 'villager', trainTime: 1500, progress: 0 });
+            }
+
+            // Construire des maisons proactivement
+            const popSpace = player.popMax - player.popCurrent;
+            if (popSpace <= 5 && player.resources.wood >= 50) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 80 + houses.length * 25;
+                player.resources.wood -= 50;
+                createBuilding('house', townhall.x + Math.cos(angle) * dist, townhall.y + Math.sin(angle) * dist, player.id);
+            }
+
+            // Construire des fermes pour plus de nourriture
+            const maxFarms = player.aiDifficulty === 'easy' ? 2 : player.aiDifficulty === 'medium' ? 4 : 6;
+            if (farms.length < maxFarms && player.resources.wood >= 60) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 100 + farms.length * 30;
+                player.resources.wood -= 60;
+                createBuilding('farm', townhall.x + Math.cos(angle) * dist, townhall.y + Math.sin(angle) * dist, player.id);
+            }
+
+            // Nombre de casernes selon difficulté - AUGMENTÉ
+            const maxBarracks = player.aiDifficulty === 'easy' ? 1 : player.aiDifficulty === 'medium' ? 3 : 5;
+            
+            // Construire des casernes
+            if (barracks.length < maxBarracks && player.resources.wood >= 100 && player.resources.gold >= 50) {
+                const angle = Math.random() * Math.PI * 2;
+                player.resources.wood -= 100;
+                player.resources.gold -= 50;
+                createBuilding('barracks', townhall.x + Math.cos(angle) * 120, townhall.y + Math.sin(angle) * 120, player.id);
+            }
+
+            // Nombre de tours selon difficulté - AUGMENTÉ
+            const maxTowers = player.aiDifficulty === 'easy' ? 2 : player.aiDifficulty === 'medium' ? 5 : 8;
+            
+            // Construire des tours
+            if (towers.length < maxTowers && player.resources.wood >= 75 && player.resources.gold >= 25) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 100 + towers.length * 35;
+                player.resources.wood -= 75;
+                player.resources.gold -= 25;
+                createBuilding('tower', townhall.x + Math.cos(angle) * dist, townhall.y + Math.sin(angle) * dist, player.id);
+            }
+
+            // Entraîner des soldats dans TOUTES les casernes - PLUS AGRESSIF
+            barracks.forEach(b => {
+                if (b.trainingQueue.length >= 5) return;
+                if (player.popCurrent >= player.popMax) return;
+                
+                // Choix de l'unité selon difficulté - PLUS DE CHEVALIERS ET ARCHERS
+                if (player.aiDifficulty === 'hard') {
+                    // En difficile : mix de toutes les unités
+                    const rand = Math.random();
+                    if (rand < 0.4 && player.resources.food >= 100 && player.resources.gold >= 80) {
+                        // 40% Chevaliers
+                        player.resources.food -= 100;
+                        player.resources.gold -= 80;
+                        b.trainingQueue.push({ unitType: 'knight', trainTime: 3000, progress: 0 });
+                    } else if (rand < 0.7 && player.resources.wood >= 30 && player.resources.gold >= 40) {
+                        // 30% Archers
+                        player.resources.wood -= 30;
+                        player.resources.gold -= 40;
+                        b.trainingQueue.push({ unitType: 'archer', trainTime: 2500, progress: 0 });
+                    } else if (player.resources.food >= 60 && player.resources.gold >= 20) {
+                        // 30% Fantassins
+                        player.resources.food -= 60;
+                        player.resources.gold -= 20;
+                        b.trainingQueue.push({ unitType: 'soldier', trainTime: 2000, progress: 0 });
+                    }
+                } else if (player.aiDifficulty === 'medium') {
+                    const rand = Math.random();
+                    if (rand < 0.2 && player.resources.food >= 100 && player.resources.gold >= 80) {
+                        player.resources.food -= 100;
+                        player.resources.gold -= 80;
+                        b.trainingQueue.push({ unitType: 'knight', trainTime: 4000, progress: 0 });
+                    } else if (rand < 0.5 && player.resources.wood >= 30 && player.resources.gold >= 40) {
+                        player.resources.wood -= 30;
+                        player.resources.gold -= 40;
+                        b.trainingQueue.push({ unitType: 'archer', trainTime: 3000, progress: 0 });
+                    } else if (player.resources.food >= 60 && player.resources.gold >= 20) {
+                        player.resources.food -= 60;
+                        player.resources.gold -= 20;
+                        b.trainingQueue.push({ unitType: 'soldier', trainTime: 2500, progress: 0 });
+                    }
+                } else {
+                    // Facile : surtout des fantassins
+                    if (player.resources.food >= 60 && player.resources.gold >= 20) {
+                        player.resources.food -= 60;
+                        player.resources.gold -= 20;
+                        b.trainingQueue.push({ unitType: 'soldier', trainTime: 3000, progress: 0 });
+                    }
+                }
+            });
+
+            // Gestion des villageois - récolte intelligente
+            villagers.forEach(v => {
+                if (v.state === 'idle') {
+                    let resType = 'tree';
+                    if (player.resources.gold < 200) resType = 'gold';
+                    else if (player.resources.food < 300) resType = 'berry';
+                    else if (player.resources.wood < 300) resType = 'tree';
+                    
+                    const nearest = gameState.resources.filter(r => r.type === resType && r.amount > 0)
+                        .sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y))[0];
+                    if (nearest) { v.target = { type: 'gather', resourceId: nearest.id }; v.state = 'gathering'; }
+                }
+            });
+
+            // Stratégie d'attaque selon difficulté - PLUS AGRESSIVE
+            const enemies = gameState.entities.filter(e => e.playerId !== player.id && e.playerId !== 'neutral' && gameState.players.find(p => p.id === e.playerId)?.alive);
+            const attackThreshold = player.aiDifficulty === 'easy' ? 6 : player.aiDifficulty === 'medium' ? 4 : 2;
+            
+            // Défense de la base - Rayon AUGMENTÉ
+            const defenseRadius = player.aiDifficulty === 'easy' ? 250 : player.aiDifficulty === 'medium' ? 350 : 450;
+            const nearbyEnemies = enemies.filter(e => Math.hypot(e.x - townhall.x, e.y - townhall.y) < defenseRadius);
+            if (nearbyEnemies.length > 0) {
+                soldiers.forEach(s => {
+                    if (s.state === 'idle' || s.state === 'moving') {
+                        const closest = nearbyEnemies.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+                        if (closest) { s.target = { type: 'attack', entityId: closest.id }; s.state = 'attacking'; }
+                    }
+                });
+            }
+            
+            // Attaque offensive - PLUS TÔT
+            if (soldiers.length >= attackThreshold && nearbyEnemies.length === 0) {
+                const enemyTH = enemies.find(e => e.buildingType === 'townhall');
+                const enemyUnits = enemies.filter(e => e.type === 'unit');
+                const enemyBuildings = enemies.filter(e => e.type === 'building');
+                
+                soldiers.forEach(s => {
+                    if (s.state === 'idle') {
+                        if (player.aiDifficulty === 'hard') {
+                            // En difficile : RUSH le château directement
+                            if (enemyTH) {
+                                s.target = { type: 'attack', entityId: enemyTH.id }; s.state = 'attacking';
+                            } else if (enemyBuildings.length > 0) {
+                                const closest = enemyBuildings.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+                                s.target = { type: 'attack', entityId: closest.id }; s.state = 'attacking';
+                            }
+                        } else if (player.aiDifficulty === 'medium') {
+                            // En moyen : cibler les unités puis le château
+                            if (enemyUnits.length > 0 && Math.random() < 0.5) {
+                                const closest = enemyUnits.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+                                s.target = { type: 'attack', entityId: closest.id }; s.state = 'attacking';
+                            } else if (enemyTH) {
+                                s.target = { type: 'attack', entityId: enemyTH.id }; s.state = 'attacking';
+                            }
+                        } else {
+                            // En facile : attaquer le château lentement
+                            if (enemyTH) {
+                                s.target = { type: 'attack', entityId: enemyTH.id }; s.state = 'attacking';
+                            }
+                        }
+                    }
+                });
+            }
+            
+            // En difficile, harcèlement précoce avec archers - TRÈS AGRESSIF
+            if (player.aiDifficulty === 'hard' || player.aiDifficulty === 'medium') {
+                const archers = soldiers.filter(u => u.unitType === 'archer');
+                if (archers.length >= 1) {
+                    const enemyVillagers = enemies.filter(e => e.unitType === 'villager');
+                    const priority = enemyVillagers.length > 0 ? enemyVillagers : enemies.filter(e => e.type === 'unit');
+                    archers.forEach(a => {
+                        if (a.state === 'idle' && priority.length > 0) {
+                            const target = priority[Math.floor(Math.random() * priority.length)];
+                            a.target = { type: 'attack', entityId: target.id }; a.state = 'attacking';
+                        }
+                    });
+                }
+            }
+            
+            // En difficile, les chevaliers chassent les villageois ennemis
+            if (player.aiDifficulty === 'hard') {
+                const knights = soldiers.filter(u => u.unitType === 'knight');
+                const enemyVillagers = enemies.filter(e => e.unitType === 'villager');
+                knights.forEach(k => {
+                    if (k.state === 'idle' && enemyVillagers.length > 0) {
+                        const target = enemyVillagers.sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
+                        k.target = { type: 'attack', entityId: target.id }; k.state = 'attacking';
+                    }
+                });
+            }
+        }
+
+        // ==========================================
+        // MISE À JOUR DU JEU (Solo)
+        // ==========================================
+        function updateGame(dt) {
+            const dtSec = dt / 1000;
+            gameState.players.filter(p => p.isAI && p.alive).forEach(p => updateAI(p, dt));
+
+            // GESTION DES VAGUES DE GOBELINS
+            nextWaveTime -= dt;
+            if (nextWaveTime <= 0) {
+                waveCount++;
+                nextWaveTime = WAVE_INTERVAL;
+                notify(`⚠️ VAGUE ${waveCount} : DES GOBELINS SORTENT DES GROTTES !`, 'error');
+                
+                const caves = gameState.entities.filter(e => e.buildingType === 'cave');
+                caves.forEach(cave => {
+                    const count = 10 + waveCount * 10; // Vague 1: 20, Vague 2: 30, etc.
+                    for (let i = 0; i < count; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const dist = 40 + Math.random() * 20;
+                        const gob = createUnit('goblin', cave.x + Math.cos(angle) * dist, cave.y + Math.sin(angle) * dist, 'neutral');
+                        // IA de base pour gobelins : attaquer le centre-ville (priorité)
+                        const targets = gameState.entities.filter(e => e.type === 'building' && e.playerId !== 'neutral');
+                        if (targets.length > 0) {
+                            const townhalls = targets.filter(b => b.buildingType === 'townhall');
+                            const targetList = townhalls.length > 0 ? townhalls : targets;
+                            const nearest = targetList.sort((a, b) => Math.hypot(a.x - gob.x, a.y - gob.y) - Math.hypot(b.x - gob.x, b.y - gob.y))[0];
+                            gob.target = { type: 'attack', entityId: nearest.id };
+                            gob.state = 'attacking';
+                        }
+                    }
+                });
+            }
+
+            // AUTO-ATTAQUE POUR LES UNITÉS DE CASERNE
+            gameState.entities.forEach(unit => {
+                if (unit.type !== 'unit') return;
+                
+                // Pour les soldats/archers/chevaliers en idle : chercher un ennemi
+                if (unit.state === 'idle' && ['soldier', 'archer', 'knight'].includes(unit.unitType)) {
+                    const aggroRange = unit.unitType === 'archer' ? 250 : 150;
+                    const nearestEnemy = gameState.entities.find(e => 
+                        e.playerId !== unit.playerId && 
+                        e.playerId !== 'neutral' && 
+                        Math.hypot(e.x - unit.x, e.y - unit.y) < aggroRange
+                    ) || gameState.entities.find(e => 
+                        e.playerId === 'neutral' && 
+                        e.type === 'unit' && 
+                        Math.hypot(e.x - unit.x, e.y - unit.y) < aggroRange
+                    );
+
+                    if (nearestEnemy) {
+                        unit.target = { type: 'attack', entityId: nearestEnemy.id };
+                        unit.state = 'attacking';
+                    }
+                }
+            });
+            
+            // ==========================================
+            // IA DES GOBELINS - ILS ATTAQUENT LES CHÂTEAUX
+            // ==========================================
+            gameState.entities.forEach(unit => {
+                if (unit.type !== 'unit' || unit.unitType !== 'goblin') return;
+                
+                // Si le gobelin n'a pas de cible ou sa cible n'existe plus, en trouver une nouvelle
+                let needsNewTarget = false;
+                if (!unit.target) {
+                    needsNewTarget = true;
+                } else if (unit.target.type === 'attack') {
+                    const currentTarget = gameState.entities.find(e => e.id === unit.target.entityId);
+                    if (!currentTarget || currentTarget.hp <= 0) {
+                        needsNewTarget = true;
+                    }
+                }
+                
+                if (needsNewTarget) {
+                    // Chercher le centre-ville le plus proche
+                    const targets = gameState.entities.filter(e => e.type === 'building' && e.playerId !== 'neutral' && e.buildingType !== 'cave');
+                    if (targets.length > 0) {
+                        // Priorité aux Centres-villes
+                        const townhalls = targets.filter(b => b.buildingType === 'townhall');
+                        const targetList = townhalls.length > 0 ? townhalls : targets;
+                        const target = targetList.sort((a, b) => Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y))[0];
+                        
+                        unit.target = { type: 'attack', entityId: target.id };
+                        unit.state = 'attacking';
+                    }
+                }
+                
+                // FORCER LE MOUVEMENT DES GOBELINS VERS LEUR CIBLE
+                if (unit.target && unit.target.type === 'attack') {
+                    const tgt = gameState.entities.find(e => e.id === unit.target.entityId);
+                    if (tgt && tgt.hp > 0) {
+                        const dist = Math.hypot(tgt.x - unit.x, tgt.y - unit.y);
+                        const spd = unit.speed * speedMultiplier;
+                        
+                        // Si pas à portée, se déplacer
+                        if (dist > unit.attackRange + (tgt.size || 20)) {
+                            unit.x += (tgt.x - unit.x) / dist * spd;
+                            unit.y += (tgt.y - unit.y) / dist * spd;
+                        } else {
+                            // À portée : attaquer
+                            const now = performance.now();
+                            if (now - unit.lastAttack >= unit.attackSpeed) {
+                                if (tgt.buildingType !== 'cave') {
+                                    tgt.hp -= unit.attackDamage;
+                                    showFloatingText(tgt.x, tgt.y, `-${unit.attackDamage}`, '#ff4444');
+                                }
+                                unit.lastAttack = now;
+                                
+                                // Cible morte ?
+                                if (tgt.hp <= 0) {
+                                    gameState.entities = gameState.entities.filter(e => e.id !== tgt.id);
+                                    unit.target = null; // Chercher nouvelle cible au prochain tick
+                                }
+                            }
+                        }
+                    } else {
+                        unit.target = null; // Cible disparue
+                    }
+                }
+            });
+
+            // TOURS - Tir avec flèches visuelles
+            gameState.entities.forEach(e => {
+                if (e.type === 'building' && e.attackRange > 0 && e.attackDamage > 0) {
+                    const now = performance.now();
+                    if (now - e.lastAttack >= e.attackSpeed) {
+                        // Chercher un ennemi à portée
+                        const enemy = gameState.entities.find(en => 
+                            en.playerId !== e.playerId && 
+                            Math.hypot(en.x - e.x, en.y - e.y) < e.attackRange
+                        );
+                        if (enemy) {
+                            // Créer un projectile (flèche)
+                            projectiles.push({
+                                fromX: e.x, 
+                                fromY: e.y - 25, // Part du haut de la tour
+                                toX: enemy.x, 
+                                toY: enemy.y,
+                                targetId: enemy.id,
+                                damage: e.attackDamage,
+                                progress: 0,
+                                duration: 400, // Durée du vol en ms
+                                shooterId: e.id
+                            });
+                            e.lastAttack = now;
+                            
+                            // Notification au premier tir
+                            if (e.playerId === myPlayerId && !e.hasShot) {
+                                notify('🗼 Tour en action!', 'success');
+                                e.hasShot = true;
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Mettre à jour les projectiles (flèches)
+            projectiles = projectiles.filter(p => {
+                p.progress += dt;
+                if (p.progress >= p.duration) {
+                    // Impact - appliquer les dégâts
+                    if (p.targetId) {
+                        const target = gameState.entities.find(e => e.id === p.targetId);
+                        if (target && target.hp > 0 && target.buildingType !== 'cave') {
+                            target.hp -= p.damage;
+                            showFloatingText(target.x, target.y, `-${p.damage}`, '#ff4444');
+                            
+                            // Vérifier si la cible est morte
+                            if (target.hp <= 0) {
+                                const tgtPlayer = gameState.players.find(pl => pl.id === target.playerId);
+                                if (tgtPlayer && target.type === 'unit') tgtPlayer.popCurrent--;
+                                // Récompense pour gobelin
+                                if (target.unitType === 'goblin') {
+                                    const shooter = gameState.entities.find(e => e.id === p.shooterId);
+                                    if (shooter) {
+                                        const pIdx = gameState.players.findIndex(pl => pl.id === shooter.playerId);
+                                        if (pIdx !== -1) {
+                                            gameState.players[pIdx].resources.gold += 5;
+                                        }
+                                    }
+                                }
+                                gameState.entities = gameState.entities.filter(en => en.id !== target.id);
+                            }
+                        }
+                    }
+                    return false; // Supprimer le projectile
+                }
+                return true; // Garder le projectile
+            });
+
+            // Entraînement des unités
+            gameState.entities.forEach(e => {
+                if (e.type === 'building' && e.trainingQueue?.length > 0) {
+                    const cur = e.trainingQueue[0];
+                    cur.progress += dt;
+                    if (cur.progress >= cur.trainTime) {
+                        const def = UNITS[cur.unitType];
+                        const angle = Math.random() * Math.PI * 2;
+                        const dist = e.size / 2 + 30;
+                        createUnit(cur.unitType, e.x + Math.cos(angle) * dist, e.y + Math.sin(angle) * dist, e.playerId);
+                        e.trainingQueue.shift();
+                        if (e.playerId === myPlayerId) { 
+                            showFloatingText(e.x, e.y, def.icon, '#4CAF50'); 
+                            notify(`✅ ${def.icon} prêt!`, 'success'); 
+                        }
+                        updateSelectionUI();
+                    }
+                }
+            });
+
+            // Mouvement et actions des unités
+            gameState.entities.forEach(e => {
+                if (e.type !== 'unit') return;
+                const player = gameState.players.find(p => p.id === e.playerId);
+                if (!player) return;
+
+                if (e.state === 'moving' && e.target?.type === 'move') {
+                    const dx = e.target.x - e.x, dy = e.target.y - e.y, dist = Math.hypot(dx, dy);
+                    const spd = e.speed * speedMultiplier;
+                    if (dist > 5) { e.x += (dx / dist) * spd; e.y += (dy / dist) * spd; }
+                    else { e.state = 'idle'; e.target = null; }
+                }
+
+                if (e.state === 'gathering' && e.target?.type === 'gather') {
+                    const res = gameState.resources.find(r => r.id === e.target.resourceId);
+                    if (!res || res.amount <= 0) {
+                        const same = gameState.resources.filter(r => r.type === (res?.type || 'tree') && r.amount > 0).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
+                        if (same) e.target = { type: 'gather', resourceId: same.id };
+                        else { e.state = 'idle'; e.target = null; }
+                        return;
+                    }
+                    const dist = Math.hypot(res.x - e.x, res.y - e.y);
+                    const spd = e.speed * speedMultiplier;
+                    if (e.carrying && e.carrying.amount >= e.carryCapacity) {
+                        const th = gameState.entities.find(en => en.buildingType === 'townhall' && en.playerId === e.playerId);
+                        if (th) {
+                            const thDist = Math.hypot(th.x - e.x, th.y - e.y);
+                            if (thDist > th.size / 2 + 20) { e.x += (th.x - e.x) / thDist * spd; e.y += (th.y - e.y) / thDist * spd; }
+                            else { player.resources[RESOURCE_TYPES[e.carrying.type].key] += e.carrying.amount; if (e.playerId === myPlayerId) showFloatingText(e.x, e.y, `+${Math.floor(e.carrying.amount)}`, '#FFD700'); e.carrying = null; }
+                        }
+                    } else if (dist > res.size + 15) { e.x += (res.x - e.x) / dist * spd; e.y += (res.y - e.y) / dist * spd; }
+                    else { const amt = Math.min(e.gatherRate * dtSec, res.amount); res.amount -= amt; if (!e.carrying) e.carrying = { type: res.type, amount: 0 }; e.carrying.amount += amt; }
+                }
+
+                if (e.state === 'attacking' && e.target?.type === 'attack') {
+                    const tgt = gameState.entities.find(en => en.id === e.target.entityId);
+                    if (!tgt || tgt.hp <= 0) { e.state = 'idle'; e.target = null; return; }
+                    const dist = Math.hypot(tgt.x - e.x, tgt.y - e.y);
+                    const spd = e.speed * speedMultiplier;
+                    if (dist > e.attackRange) { e.x += (tgt.x - e.x) / dist * spd; e.y += (tgt.y - e.y) / dist * spd; }
+                    else {
+                        const now = performance.now();
+                        if (now - e.lastAttack >= e.attackSpeed) {
+                            if (tgt.buildingType !== 'cave') {
+                                tgt.hp -= e.attackDamage;
+                                showFloatingText(tgt.x, tgt.y, `-${e.attackDamage}`, '#ff4444');
+                            }
+                            e.lastAttack = now;
+                            if (tgt.hp <= 0) {
+                                const tgtPlayer = gameState.players.find(p => p.id === tgt.playerId);
+                                if (tgtPlayer && tgt.type === 'unit') tgtPlayer.popCurrent--;
+                                // Récompense pour gobelin au corps à corps
+                                if (tgt.unitType === 'goblin') {
+                                    player.resources.gold += 5;
+                                }
+                                gameState.entities = gameState.entities.filter(en => en.id !== tgt.id);
+                                e.state = 'idle'; e.target = null;
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Nettoyer les entités mortes
+            gameState.entities = gameState.entities.filter(e => e.hp > 0);
+
+            // Vérifier élimination
+            gameState.players.forEach(p => {
+                if (!p.alive) return;
+                if (!gameState.entities.some(e => e.playerId === p.id && e.buildingType === 'townhall')) {
+                    p.alive = false;
+                    if (p.id === myPlayerId) { 
+                        document.getElementById('defeat-text').textContent = 'Centre-ville détruit!'; 
+                        document.getElementById('defeat-screen').style.display = 'flex'; 
+                        gameRunning = false; 
+                    }
+                    else notify(`💀 ${p.name} éliminé!`, 'error');
+                }
+            });
+
+            // Vérifier victoire
+            const alive = gameState.players.filter(p => p.alive);
+            if (alive.length === 1 && alive[0].id === myPlayerId) {
+                document.getElementById('victory-text').textContent = 'Victoire totale!';
+                document.getElementById('victory-screen').style.display = 'flex';
+                gameRunning = false;
+            }
+
+            updateResourcesUI();
+        }
+
+        function updateResourcesUI() {
+            const player = gameState.players.find(p => p.id === myPlayerId);
+            if (!player) return;
+            document.getElementById('wood').textContent = Math.floor(player.resources.wood);
+            document.getElementById('food').textContent = Math.floor(player.resources.food);
+            document.getElementById('gold').textContent = Math.floor(player.resources.gold);
+            document.getElementById('population').textContent = `${player.popCurrent}/${player.popMax}`;
+            document.getElementById('current-player').textContent = player.name;
+            document.getElementById('current-player').style.background = player.color;
+            document.getElementById('current-player').style.color = '#fff';
+        }
+
+        function updatePlayersUI() {
+            document.getElementById('players-list').innerHTML = gameState.players.map(p => `
+                <div class="player-mini ${!p.alive ? 'eliminated' : ''} ${p.isAI ? 'is-ai' : ''}">
+                    <div class="player-mini-color" style="background:${p.color}"></div>
+                    ${p.isAI ? '🤖' : ''} ${p.name} ${p.id === myPlayerId ? '(Toi)' : ''} ${!p.alive ? '💀' : ''}
+                </div>
+            `).join('');
+        }
+
+        function updateSelectionUI() {
+            const info = document.getElementById('selection-info');
+            const unitPanel = document.getElementById('unit-panel');
+            const actionPanel = document.getElementById('action-panel');
+            const marketPanel = document.getElementById('market-panel');
+            const selected = gameState.entities.filter(e => selectedEntities.includes(e.id));
+
+            if (selected.length === 0) {
+                info.innerHTML = 'Cliquez sur une unité';
+                unitPanel.style.display = 'none';
+                actionPanel.style.display = 'none';
+                marketPanel.style.display = 'none';
+            } else if (selected.length === 1) {
+                const e = selected[0];
+                const isMine = e.playerId === myPlayerId;
+                const def = e.type === 'building' ? BUILDINGS[e.buildingType] : UNITS[e.unitType];
+                const player = gameState.players.find(p => p.id === e.playerId);
+                let st = e.state === 'gathering' ? '🔨' : e.state === 'moving' ? '🚶' : e.state === 'attacking' ? '⚔️' : '💤';
+
+                let extraInfo = '';
+                if (e.type === 'building' && e.attackRange > 0) {
+                    extraInfo = `<br><small style="color:#ff6b6b;">🏹 Portée: ${e.attackRange} | Dégâts: ${e.attackDamage}</small>`;
+                }
+
+                info.innerHTML = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;"><div style="width:10px;height:10px;border-radius:50%;background:${player?.color || '#888'}"></div><b>${def?.icon || ''} ${def?.name || ''}</b>${!isMine ? '<span style="color:#ff6b6b;font-size:9px;">(Ennemi)</span>' : ''}</div><div class="health-bar"><div class="health-fill" style="width:${(e.hp/e.maxHp)*100}%"></div></div><small>❤️${Math.floor(e.hp)}/${e.maxHp} ${e.type === 'unit' ? st : ''}</small>${extraInfo}`;
+
+                if (isMine && e.type === 'unit' && e.gatherRate > 0) {
+                    actionPanel.style.display = 'block';
+                    document.getElementById('action-buttons').innerHTML = `<button class="btn btn-action" onclick="gatherNearestResource('tree')">🪵 Bois</button><button class="btn btn-action" onclick="gatherNearestResource('gold')">🪙 Or</button><button class="btn btn-action" onclick="gatherNearestResource('berry')">🍎 Baies</button>`;
+                } else actionPanel.style.display = 'none';
+
+                if (isMine && e.type === 'building' && e.units?.length > 0) {
+                    unitPanel.style.display = 'block';
+                    marketPanel.style.display = 'none';
+                    const myP = gameState.players.find(p => p.id === myPlayerId);
+                    document.getElementById('unit-buttons').innerHTML = e.units.map(ut => {
+                        const u = UNITS[ut];
+                        let cost = (u.cost.food ? `🌾${u.cost.food} ` : '') + (u.cost.wood ? `🪵${u.cost.wood} ` : '') + (u.cost.gold ? `🪙${u.cost.gold}` : '');
+                        let canT = myP.popCurrent < myP.popMax;
+                        for (const [r, a] of Object.entries(u.cost)) if ((myP.resources[r] || 0) < a) canT = false;
+                        // Utiliser onmousedown au lieu de onclick pour une réponse plus rapide
+                        return `<button class="btn btn-unit" onmousedown="window.trainUnit('${ut}', ${e.id}); event.preventDefault();" ${!canT ? 'disabled' : ''}><span>${u.icon} ${u.name}</span><span>${cost}</span></button>`;
+                    }).join('');
+                    const qDiv = document.getElementById('training-queue');
+                    if (e.trainingQueue?.length > 0) {
+                        qDiv.innerHTML = e.trainingQueue.map((item, i) => {
+                            const u = UNITS[item.unitType];
+                            const pct = (item.progress / item.trainTime) * 100;
+                            return `<div class="queue-item ${i === 0 ? 'training' : ''}">${u.icon}${i === 0 ? `<div class="queue-progress" style="width:${pct}%"></div>` : ''}</div>`;
+                        }).join('');
+                    } else qDiv.innerHTML = '<small style="color:#888;">File vide</small>';
+                } else if (isMine && e.type === 'building' && e.buildingType === 'market') {
+                    unitPanel.style.display = 'none';
+                    marketPanel.style.display = 'block';
+                } else {
+                    unitPanel.style.display = 'none';
+                    marketPanel.style.display = 'none';
+                }
+            } else {
+                info.innerHTML = `<b>${selected.length} unités</b>`;
+                unitPanel.style.display = 'none';
+                marketPanel.style.display = 'none';
+                const hasV = selected.some(e => e.unitType === 'villager' && e.playerId === myPlayerId);
+                if (hasV) {
+                    actionPanel.style.display = 'block';
+                    document.getElementById('action-buttons').innerHTML = `<button class="btn btn-action" onclick="gatherNearestResource('tree')">🪵 Tous: Bois</button><button class="btn btn-action" onclick="gatherNearestResource('gold')">🪙 Tous: Or</button>`;
+                } else actionPanel.style.display = 'none';
+            }
+        }
+
+        // ==========================================
+        // ÉVÉNEMENTS
+        // ==========================================
+        function setupEvents() {
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('mousemove', onMouseMove);
+            canvas.addEventListener('contextmenu', e => e.preventDefault());
+            canvas.addEventListener('mouseenter', () => mouseOnCanvas = true);
+            canvas.addEventListener('mouseleave', () => mouseOnCanvas = false);
+            window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key === 'Escape') { placingBuilding = null; selectedEntities = []; updateSelectionUI(); } });
+            window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+            minimap.addEventListener('mousedown', onMinimapClick);
+            minimap.addEventListener('mousemove', e => { if (e.buttons === 1) onMinimapClick(e); });
+            document.getElementById('chat-input').addEventListener('keydown', e => {
+                if (e.key === 'Enter' && socket) { const msg = e.target.value.trim(); if (msg) { socket.emit('chat', msg); e.target.value = ''; } }
+            });
+        }
+
+        function onMouseDown(e) {
+            const wx = e.offsetX + camera.x, wy = e.offsetY + camera.y;
+            if (e.button === 0) {
+                if (placingBuilding) { if (buildStructure(placingBuilding, wx, wy)) placingBuilding = null; }
+                else { selectionBox = { startX: wx, startY: wy, endX: wx, endY: wy }; if (!e.shiftKey) selectedEntities = []; }
+            } else if (e.button === 2) { placingBuilding = null; handleRightClick(wx, wy); }
+        }
+
+        function onMouseUp() { if (selectionBox) { selectInBox(); selectionBox = null; } }
+
+        function onMouseMove(e) {
+            mouseScreen.x = e.offsetX; mouseScreen.y = e.offsetY;
+            mousePos.x = e.offsetX + camera.x; mousePos.y = e.offsetY + camera.y;
+            if (selectionBox) { selectionBox.endX = mousePos.x; selectionBox.endY = mousePos.y; }
+        }
+
+        function onMinimapClick(e) {
+            const rect = minimap.getBoundingClientRect();
+            const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+            camera.x = Math.max(0, Math.min(mx * (CONFIG.MAP_WIDTH / minimap.width) - canvas.width/2, CONFIG.MAP_WIDTH - canvas.width));
+            camera.y = Math.max(0, Math.min(my * (CONFIG.MAP_HEIGHT / minimap.height) - canvas.height/2, CONFIG.MAP_HEIGHT - canvas.height));
+        }
+
+        function selectInBox() {
+            const box = { x1: Math.min(selectionBox.startX, selectionBox.endX), y1: Math.min(selectionBox.startY, selectionBox.endY), x2: Math.max(selectionBox.startX, selectionBox.endX), y2: Math.max(selectionBox.startY, selectionBox.endY) };
+            if (Math.abs(box.x2 - box.x1) < 10 && Math.abs(box.y2 - box.y1) < 10) {
+                const e = getEntityAt(box.x1, box.y1);
+                // On ne sélectionne pas les grottes ou les unités neutres
+                if (e && e.buildingType !== 'cave' && e.playerId !== 'neutral') selectedEntities = [e.id];
+            } else {
+                gameState.entities.forEach(e => {
+                    if (e.playerId === myPlayerId && e.type === 'unit' && e.x >= box.x1 && e.x <= box.x2 && e.y >= box.y1 && e.y <= box.y2) selectedEntities.push(e.id);
+                });
+            }
+            updateSelectionUI();
+        }
+
+        function getEntityAt(x, y) {
+            for (let i = gameState.entities.length - 1; i >= 0; i--) {
+                const e = gameState.entities[i];
+                if (Math.hypot(e.x - x, e.y - y) < (e.size || 20) + 5) return e;
+            }
+            return null;
+        }
+
+        function getResourceAt(x, y) {
+            for (const r of gameState.resources) if (r.amount > 0 && Math.hypot(r.x - x, r.y - y) < r.size + 15) return r;
+            return null;
+        }
+
+        function handleRightClick(x, y) {
+            if (selectedEntities.length === 0) return;
+            const target = getEntityAt(x, y);
+            const resource = getResourceAt(x, y);
+            if (resource) { gatherResource(selectedEntities, resource.id); showFloatingText(x, y, '🔨', '#FFD700'); }
+            else if (target && target.playerId !== myPlayerId) { 
+                // Empêcher d'attaquer la grotte ou les unités neutres
+                if (target.buildingType === 'cave') {
+                    moveUnits(selectedEntities, x, y);
+                    showFloatingText(x, y, '🚩', '#00ff00');
+                    return;
+                }
+                attackTarget(selectedEntities, target.id); 
+                showFloatingText(x, y, '⚔️', '#ff4444'); 
+            }
+            else { moveUnits(selectedEntities, x, y); showFloatingText(x, y, '🚩', '#00ff00'); }
+        }
+
+        function updateCamera() {
+            let dx = 0, dy = 0;
+            const m = CONFIG.SCROLL_MARGIN, s = CONFIG.SCROLL_SPEED;
+            if (mouseOnCanvas) {
+                if (mouseScreen.x < m) dx -= s;
+                if (mouseScreen.x > canvas.width - m) dx += s;
+                if (mouseScreen.y < m) dy -= s;
+                if (mouseScreen.y > canvas.height - m) dy += s;
+            }
+            if (keys['arrowleft'] || keys['a'] || keys['q']) dx -= s;
+            if (keys['arrowright'] || keys['d']) dx += s;
+            if (keys['arrowup'] || keys['w'] || keys['z']) dy -= s;
+            if (keys['arrowdown'] || keys['s']) dy += s;
+            camera.x = Math.max(0, Math.min(camera.x + dx, CONFIG.MAP_WIDTH - canvas.width));
+            camera.y = Math.max(0, Math.min(camera.y + dy, CONFIG.MAP_HEIGHT - canvas.height));
+        }
+
+        // ==========================================
+        // RENDU GRAPHIQUE
+        // ==========================================
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#2a5f1a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Grille
+            ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+            for (let x = -camera.x % CONFIG.TILE_SIZE; x < canvas.width; x += CONFIG.TILE_SIZE) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+            for (let y = -camera.y % CONFIG.TILE_SIZE; y < canvas.height; y += CONFIG.TILE_SIZE) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+
+            // Ressources
+            gameState.resources.forEach(r => {
+                if (r.amount <= 0) return;
+                const sx = r.x - camera.x, sy = r.y - camera.y;
+                if (sx < -50 || sx > canvas.width + 50 || sy < -50 || sy > canvas.height + 50) return;
+                
+                if (r.type === 'tree') { 
+                    // Tronc
+                    ctx.fillStyle = '#5D4037'; 
+                    ctx.fillRect(sx - 4, sy + 5, 8, 18); 
+                    // Feuillage
+                    ctx.fillStyle = '#2E7D32'; 
+                    ctx.beginPath(); 
+                    ctx.arc(sx, sy - 8, r.size * 0.85, 0, Math.PI * 2); 
+                    ctx.fill(); 
+                }
+                else if (r.type === 'gold') { 
+                    // Rocher de mine
+                    ctx.fillStyle = '#696969'; 
+                    ctx.beginPath(); 
+                    ctx.moveTo(sx - 22, sy + 10); 
+                    ctx.lineTo(sx - 10, sy - 14); 
+                    ctx.lineTo(sx + 10, sy - 14); 
+                    ctx.lineTo(sx + 22, sy + 10); 
+                    ctx.closePath(); 
+                    ctx.fill(); 
+                    // Pépites d'or
+                    ctx.fillStyle = '#FFD700'; 
+                    ctx.beginPath(); 
+                    ctx.arc(sx - 5, sy, 6, 0, Math.PI * 2); 
+                    ctx.fill();
+                    ctx.beginPath(); 
+                    ctx.arc(sx + 5, sy - 3, 5, 0, Math.PI * 2); 
+                    ctx.fill();
+                    ctx.beginPath(); 
+                    ctx.arc(sx, sy + 4, 4, 0, Math.PI * 2); 
+                    ctx.fill();
+                }
+                else if (r.type === 'berry') { 
+                    // Buisson
+                    ctx.fillStyle = '#2E7D32'; 
+                    ctx.beginPath(); 
+                    ctx.arc(sx, sy, r.size, 0, Math.PI * 2); 
+                    ctx.fill(); 
+                    // Baies rouges
+                    ctx.fillStyle = '#C62828'; 
+                    for (let i = 0; i < 5; i++) { 
+                        ctx.beginPath(); 
+                        ctx.arc(sx + Math.cos(i * 1.2) * 10, sy + Math.sin(i * 1.2) * 8, 4, 0, Math.PI * 2); 
+                        ctx.fill(); 
+                    }
+                }
+            });
+
+            // Portée des tours sélectionnées
+            gameState.entities.forEach(e => {
+                if (e.type === 'building' && e.attackRange > 0 && selectedEntities.includes(e.id)) {
+                    const sx = e.x - camera.x, sy = e.y - camera.y;
+                    ctx.strokeStyle = 'rgba(255,100,100,0.4)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([8, 4]);
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, e.attackRange, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    
+                    // Zone de portée en rouge transparent
+                    ctx.fillStyle = 'rgba(255,0,0,0.05)';
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, e.attackRange, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // Entités triées par Y
+            const sorted = [...gameState.entities].sort((a, b) => a.y - b.y);
+            sorted.forEach(e => {
+                let drawX = e.x, drawY = e.y;
+                if (gameMode === 'multi' && localEntities[e.id]) {
+                    // Utiliser le multiplicateur de vitesse pour l'interpolation
+                    const interpSpeed = CONFIG.INTERPOLATION_SPEED * (speedMultiplier || 0.7);
+                    localEntities[e.id].x += (e.x - localEntities[e.id].x) * interpSpeed;
+                    localEntities[e.id].y += (e.y - localEntities[e.id].y) * interpSpeed;
+                    drawX = localEntities[e.id].x;
+                    drawY = localEntities[e.id].y;
+                }
+
+                const sx = drawX - camera.x, sy = drawY - camera.y;
+                if (sx < -80 || sx > canvas.width + 80 || sy < -80 || sy > canvas.height + 80) return;
+
+                const player = gameState.players.find(p => p.id === e.playerId);
+                const color = player ? player.color : '#888';
+                const selected = selectedEntities.includes(e.id);
+                const size = e.size || 20;
+
+                // Ombre
+                ctx.fillStyle = 'rgba(0,0,0,0.2)';
+                ctx.beginPath();
+                ctx.ellipse(sx, sy + size/2, size * 0.6, size/4, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (e.type === 'building') {
+                    const def = BUILDINGS[e.buildingType];
+                    if (e.buildingType === 'cave') ctx.fillStyle = '#333';
+                    else ctx.fillStyle = '#8B4513';
+                    ctx.fillRect(sx - size/2, sy - size/2, size, size);
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(sx - size/2, sy - size/2, size, size);
+                    ctx.font = `${size/2}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(def?.icon || '🏠', sx, sy);
+                    if (selected) { ctx.strokeStyle = '#00ff00'; ctx.lineWidth = 2; ctx.setLineDash([5, 3]); ctx.strokeRect(sx - size/2 - 4, sy - size/2 - 4, size + 8, size + 8); ctx.setLineDash([]); }
+                    if (e.trainingQueue?.length > 0) {
+                        const cur = e.trainingQueue[0];
+                        const pct = cur.progress / cur.trainTime;
+                        ctx.fillStyle = '#222';
+                        ctx.fillRect(sx - size/2, sy + size/2 + 4, size, 5);
+                        ctx.fillStyle = '#4CAF50';
+                        ctx.fillRect(sx - size/2, sy + size/2 + 4, size * pct, 5);
+                    }
+                } else if (e.type === 'unit') {
+                    const def = UNITS[e.unitType];
+                    if (selected) { ctx.strokeStyle = '#00ff00'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, size + 4, 0, Math.PI * 2); ctx.stroke(); }
+                    ctx.fillStyle = e.playerId === 'neutral' ? '#000' : color;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = e.playerId === 'neutral' ? '#1a1a1a' : '#fff';
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, size - 3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.font = `${size}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(def?.icon || '👤', sx, sy);
+                    if (e.carrying?.amount > 0) { ctx.font = '11px Arial'; ctx.fillText(RESOURCE_TYPES[e.carrying.type]?.icon || '📦', sx + size + 6, sy - size); }
+                }
+
+                // Barre de vie (sauf pour les grottes)
+                if (e.buildingType !== 'cave' && (e.hp < e.maxHp || selected)) {
+                    const bw = size * 1.3;
+                    const pct = e.hp / e.maxHp;
+                    ctx.fillStyle = '#222';
+                    ctx.fillRect(sx - bw/2, sy - size - 10, bw, 4);
+                    ctx.fillStyle = pct > 0.5 ? '#4CAF50' : pct > 0.25 ? '#FF9800' : '#f44336';
+                    ctx.fillRect(sx - bw/2, sy - size - 10, bw * pct, 4);
+                }
+            });
+
+            // ==========================================
+            // DESSINER LES FLÈCHES (PROJECTILES)
+            // ==========================================
+            projectiles.forEach(p => {
+                const progress = p.progress / p.duration;
+                
+                // Position avec trajectoire en arc
+                const currentX = p.fromX + (p.toX - p.fromX) * progress;
+                const currentY = p.fromY + (p.toY - p.fromY) * progress - Math.sin(progress * Math.PI) * 50;
+                
+                const sx = currentX - camera.x;
+                const sy = currentY - camera.y;
+                
+                // Calculer l'angle de la flèche
+                const nextProgress = Math.min(1, progress + 0.1);
+                const nextX = p.fromX + (p.toX - p.fromX) * nextProgress;
+                const nextY = p.fromY + (p.toY - p.fromY) * nextProgress - Math.sin(nextProgress * Math.PI) * 50;
+                const angle = Math.atan2(nextY - currentY, nextX - currentX);
+                
+                ctx.save();
+                ctx.translate(sx, sy);
+                ctx.rotate(angle);
+                
+                // Trainée de la flèche
+                ctx.strokeStyle = 'rgba(255,200,100,0.5)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-25, 0);
+                ctx.lineTo(-5, 0);
+                ctx.stroke();
+                
+                // Corps de la flèche (bois)
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(-15, -2, 25, 4);
+                
+                // Pointe métallique
+                ctx.fillStyle = '#555';
+                ctx.beginPath();
+                ctx.moveTo(10, 0);
+                ctx.lineTo(18, -5);
+                ctx.lineTo(20, 0);
+                ctx.lineTo(18, 5);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Plumes rouges
+                ctx.fillStyle = '#cc0000';
+                ctx.beginPath();
+                ctx.moveTo(-15, 0);
+                ctx.lineTo(-22, -6);
+                ctx.lineTo(-12, 0);
+                ctx.lineTo(-22, 6);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Bordure des plumes
+                ctx.strokeStyle = '#880000';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                
+                ctx.restore();
+            });
+
+            // Boîte de sélection
+            if (selectionBox) {
+                const x1 = Math.min(selectionBox.startX, selectionBox.endX) - camera.x;
+                const y1 = Math.min(selectionBox.startY, selectionBox.endY) - camera.y;
+                const w = Math.abs(selectionBox.endX - selectionBox.startX);
+                const h = Math.abs(selectionBox.endY - selectionBox.startY);
+                ctx.strokeStyle = '#00ff00';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.strokeRect(x1, y1, w, h);
+                ctx.setLineDash([]);
+                ctx.fillStyle = 'rgba(0,255,0,0.1)';
+                ctx.fillRect(x1, y1, w, h);
+            }
+
+            // Prévisualisation du bâtiment à placer
+            if (placingBuilding) {
+                const def = BUILDINGS[placingBuilding];
+                const mx = mousePos.x - camera.x;
+                const my = mousePos.y - camera.y;
+                ctx.globalAlpha = 0.6;
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(mx - def.size/2, my - def.size/2, def.size, def.size);
+                ctx.strokeStyle = '#00ff00';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(mx - def.size/2, my - def.size/2, def.size, def.size);
+                ctx.font = `${def.size/2}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(def.icon, mx, my);
+                
+                // Afficher la portée pour les tours
+                if (def.attackRange) {
+                    ctx.strokeStyle = 'rgba(255,100,100,0.6)';
+                    ctx.setLineDash([8, 4]);
+                    ctx.beginPath();
+                    ctx.arc(mx, my, def.attackRange, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                ctx.globalAlpha = 1;
+            }
+
+            // Textes flottants
+            const now = performance.now();
+            floatingTexts = floatingTexts.filter(ft => {
+                const elapsed = now - ft.startTime;
+                if (elapsed > ft.duration) return false;
+                const progress = elapsed / ft.duration;
+                const sx = ft.x - camera.x;
+                const sy = ft.y - camera.y - progress * 25;
+                ctx.globalAlpha = 1 - progress;
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, sx, sy);
+                ctx.globalAlpha = 1;
+                return true;
+            });
+
+            renderMinimap();
+        }
+
+        function renderMinimap() {
+            const scaleX = minimap.width / CONFIG.MAP_WIDTH;
+            const scaleY = minimap.height / CONFIG.MAP_HEIGHT;
+            minimapCtx.fillStyle = '#1a3d1a';
+            minimapCtx.fillRect(0, 0, minimap.width, minimap.height);
+            gameState.resources.forEach(r => {
+                if (r.amount <= 0) return;
+                minimapCtx.fillStyle = r.type === 'tree' ? '#2E7D32' : r.type === 'gold' ? '#FFD700' : '#C62828';
+                minimapCtx.fillRect(r.x * scaleX - 1, r.y * scaleY - 1, 2, 2);
+            });
+            gameState.entities.forEach(e => {
+                const player = gameState.players.find(p => p.id === e.playerId);
+                minimapCtx.fillStyle = player ? player.color : '#888';
+                const sz = e.type === 'building' ? 4 : 2;
+                minimapCtx.fillRect(e.x * scaleX - sz/2, e.y * scaleY - sz/2, sz, sz);
+            });
+            minimapCtx.strokeStyle = '#fff';
+            minimapCtx.lineWidth = 1;
+            minimapCtx.strokeRect(camera.x * scaleX, camera.y * scaleY, canvas.width * scaleX, canvas.height * scaleY);
+        }
+
+        // ==========================================
+        // MUSIQUE DE FOND
+        // ==========================================
+        let audioContext = null;
+        let musicPlaying = false;
+        let musicGain = null;
+        let musicInterval = null;
+
+        function initMusic() {
+            if (audioContext) return;
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                musicGain = audioContext.createGain();
+                musicGain.gain.value = 0.15; // Volume bas
+                musicGain.connect(audioContext.destination);
+                playMedievalMusic();
+                musicPlaying = true;
+            } catch (e) {
+                console.log('🔇 Musique non supportée');
+            }
+        }
+
+        function playMedievalMusic() {
+            if (!audioContext || !musicPlaying) return;
+            
+            // Mélodie médiévale simple (notes en Hz)
+            const melody = [
+                { note: 293.66, duration: 0.4 }, // D4
+                { note: 329.63, duration: 0.4 }, // E4
+                { note: 349.23, duration: 0.6 }, // F4
+                { note: 392.00, duration: 0.4 }, // G4
+                { note: 440.00, duration: 0.8 }, // A4
+                { note: 392.00, duration: 0.4 }, // G4
+                { note: 349.23, duration: 0.4 }, // F4
+                { note: 329.63, duration: 0.6 }, // E4
+                { note: 293.66, duration: 0.8 }, // D4
+                { note: 0, duration: 0.3 },      // Pause
+                { note: 261.63, duration: 0.4 }, // C4
+                { note: 293.66, duration: 0.4 }, // D4
+                { note: 329.63, duration: 0.6 }, // E4
+                { note: 349.23, duration: 0.4 }, // F4
+                { note: 329.63, duration: 0.4 }, // E4
+                { note: 293.66, duration: 0.8 }, // D4
+                { note: 261.63, duration: 0.6 }, // C4
+                { note: 293.66, duration: 1.0 }, // D4
+                { note: 0, duration: 0.5 },      // Pause
+            ];
+            
+            let time = audioContext.currentTime;
+            
+            melody.forEach(({ note, duration }) => {
+                if (note > 0) {
+                    // Oscillateur principal
+                    const osc = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    
+                    osc.type = 'triangle'; // Son doux type luth
+                    osc.frequency.value = note;
+                    
+                    gainNode.gain.setValueAtTime(0, time);
+                    gainNode.gain.linearRampToValueAtTime(0.3, time + 0.05);
+                    gainNode.gain.linearRampToValueAtTime(0.1, time + duration * 0.5);
+                    gainNode.gain.linearRampToValueAtTime(0, time + duration);
+                    
+                    osc.connect(gainNode);
+                    gainNode.connect(musicGain);
+                    
+                    osc.start(time);
+                    osc.stop(time + duration);
+                    
+                    // Harmonique (quinte) pour richesse
+                    if (Math.random() > 0.5) {
+                        const osc2 = audioContext.createOscillator();
+                        const gain2 = audioContext.createGain();
+                        osc2.type = 'sine';
+                        osc2.frequency.value = note * 1.5; // Quinte
+                        gain2.gain.setValueAtTime(0, time);
+                        gain2.gain.linearRampToValueAtTime(0.1, time + 0.05);
+                        gain2.gain.linearRampToValueAtTime(0, time + duration * 0.7);
+                        osc2.connect(gain2);
+                        gain2.connect(musicGain);
+                        osc2.start(time);
+                        osc2.stop(time + duration);
+                    }
+                }
+                time += duration;
+            });
+            
+            // Répéter la mélodie
+            const totalDuration = melody.reduce((sum, n) => sum + n.duration, 0) * 1000;
+            musicInterval = setTimeout(() => {
+                if (musicPlaying) playMedievalMusic();
+            }, totalDuration);
+        }
+
+        function toggleMusic() {
+            if (musicPlaying) {
+                musicPlaying = false;
+                if (musicInterval) clearTimeout(musicInterval);
+                if (musicGain) musicGain.gain.value = 0;
+                notify('🔇 Musique désactivée');
+            } else {
+                musicPlaying = true;
+                if (musicGain) musicGain.gain.value = 0.15;
+                playMedievalMusic();
+                notify('🎵 Musique activée');
+            }
+        }
+
+        // Démarrer la musique au premier clic (requis par les navigateurs)
+        document.addEventListener('click', function startMusicOnClick() {
+            if (!audioContext && gameRunning) {
+                initMusic();
+                document.removeEventListener('click', startMusicOnClick);
+            }
+        });
+
+        // ==========================================
+        // UTILITAIRES
+        // ==========================================
+        function notify(message, type = 'info') {
+            const container = document.getElementById('notifications');
+            const div = document.createElement('div');
+            div.className = `notification ${type}`;
+            div.textContent = message;
+            container.appendChild(div);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        function showFloatingText(x, y, text, color) {
+            floatingTexts.push({ x, y, text, color, startTime: performance.now(), duration: 1000 });
+        }
+
+        function addChatMessage(name, msg) {
+            const box = document.getElementById('chat-box');
+            const div = document.createElement('div');
+            div.className = 'chat-msg';
+            div.innerHTML = `<b>${name}:</b> ${msg}`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // ==========================================
+        // BOUCLES DE JEU
+        // ==========================================
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+            updateCamera();
+            updateGame(dt);
+            render();
+            if (Math.floor(timestamp / 150) !== Math.floor((timestamp - dt) / 150)) updateSelectionUI();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameLoopMulti(timestamp) {
+            if (!gameRunning) return;
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+            updateCamera();
+            
+            // Mettre à jour les projectiles en multi aussi
+            projectiles = projectiles.filter(p => {
+                p.progress += dt;
+                return p.progress < p.duration;
+            });
+            
+            render();
+            if (Math.floor(timestamp / 150) !== Math.floor((timestamp - dt) / 150)) updateSelectionUI();
+            requestAnimationFrame(gameLoopMulti);
+        }
+    </script>
+</body>
+</html>
